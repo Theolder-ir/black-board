@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>پنل مدیریت گیفت — بلک بورد</title>
+<link rel="stylesheet" href="/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+/* دستهٔ نهم: بازطراحیِ حرفه‌ای و سه‌بعدیِ پنلِ مدیریتِ گیفت به خواستِ کاربر
+   («گرافیک فروشگاه گیفت و پنل مدیریتش رو هم به صورت حرفه ای و سه بعدی طراحی کن»).
+   فقط لایهٔ بصری عوض شد؛ ساختارِ HTML و منطقِ JS دست‌نخورده ماند. عمق با لایه‌بندیِ
+   box-shadow (سایهٔ بیرونی + های‌لایتِ inset بالا) و گرادیانِ سطح‌ها ساخته می‌شود نه با
+   تصویر. رنگ‌ها rgba صریح‌اند (قیدِ WebView: color-mix و rgba(var(),α) ممنوع؛ چون
+   var داخلِ تابعِ رنگ روی این WebView رد شده). دسترسی دو مرحله‌ایِ همان دستهٔ هفتم است. */
+:root{ --ga-bg:#0b0e15; --ga-card:#161b26; --ga-line:rgba(255,255,255,.08);
+  --ga-txt:#eef2f8; --ga-dim:#9aa7bd; --ga-acc:#7c5cff; --ga-acc2:#00d3a7; --ga-gold:#ffcf5a; --ga-red:#ff6b6b; }
+*{box-sizing:border-box}
+/* آیتم ۴ (دستهٔ هجدهم): «پنل ادمین ... وارد نمیشه». علاوه بر رفعِ توکن (پایینِ صفحه)، این صفحهٔ
+   مستقل هم مثلِ فروشگاه /style.css را لود می‌کند و html,body{overflow:hidden}ِ اپ را به ارث
+   می‌برد؛ پس حتی پس از ورود، محتوای بلندِ پنل (شش برگه) اسکرول نمی‌شد. مثلِ آیتم ۳، این <style>ِ
+   بعد از <link> قفل را باز می‌کند تا پنل قابل‌استفاده باشد. */
+html,body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+.ga-body{margin:0;background:var(--ga-bg);color:var(--ga-txt);
+  font-family:'Vazirmatn','Vazir',Tahoma,sans-serif;min-height:100vh;
+  background-image:radial-gradient(120% 55% at 50% -12%, rgba(124,92,255,.22), transparent 62%),
+    radial-gradient(90% 46% at 100% 6%, rgba(0,211,167,.10), transparent 60%),
+    radial-gradient(90% 46% at 0% 12%, rgba(124,92,255,.08), transparent 60%);}
+.ga-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:14px 16px;background:linear-gradient(180deg,rgba(24,29,42,.96),rgba(11,14,21,.9));
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--ga-line);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.ga-top h1{font-size:17px;margin:0;flex:1;font-weight:800;text-shadow:0 2px 10px rgba(124,92,255,.4)}
+.ga-ic{width:42px;height:42px;border-radius:13px;border:1px solid var(--ga-line);
+  background:linear-gradient(180deg,#1c2330,#141922);color:var(--ga-txt);font-size:18px;cursor:pointer;
+  display:grid;place-items:center;box-shadow:0 4px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .12s}
+.ga-ic:active{transform:translateY(1px) scale(.97)}
+.ga-tabs{display:flex;gap:6px;padding:10px 14px;overflow-x:auto;scrollbar-width:none;
+  position:sticky;top:69px;z-index:15;background:linear-gradient(180deg,rgba(11,14,21,.92),rgba(11,14,21,.72));backdrop-filter:blur(10px)}
+.ga-tabs::-webkit-scrollbar{display:none}
+.ga-tab{white-space:nowrap;padding:10px 15px;border-radius:13px;border:1px solid var(--ga-line);
+  background:linear-gradient(180deg,#1a202c,#141923);color:var(--ga-dim);font-weight:700;cursor:pointer;font-family:inherit;font-size:13px;
+  box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);transition:transform .12s}
+.ga-tab:active{transform:translateY(1px)}
+.ga-tab.on{background:linear-gradient(135deg,#8b6bff,#5b3ee0);color:#fff;border-color:transparent;
+  box-shadow:0 6px 16px rgba(124,92,255,.5),inset 0 1px 0 rgba(255,255,255,.25)}
+main{padding:14px;max-width:760px;margin:0 auto}
+.ga-cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.ga-cats::-webkit-scrollbar{display:none}
+.ga-chip{white-space:nowrap;padding:9px 17px;border-radius:999px;border:1px solid var(--ga-line);
+  background:linear-gradient(180deg,#1a202c,#141923);color:var(--ga-dim);font-weight:700;cursor:pointer;font-size:13px;
+  box-shadow:0 2px 6px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.04)}
+.ga-chip.on{background:linear-gradient(135deg,rgba(124,92,255,.35),rgba(124,92,255,.14));color:#d6ccff;
+  border-color:rgba(124,92,255,.55);box-shadow:0 4px 12px rgba(124,92,255,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+.ga-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.ga-gc{position:relative;border-radius:18px;overflow:hidden;cursor:pointer;background:linear-gradient(165deg,#1b2130,#12161f);
+  border:1px solid var(--ga-line);padding:12px 8px 13px;text-align:center;
+  box-shadow:0 10px 22px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07);transition:transform .14s,box-shadow .14s}
+.ga-gc::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(80% 42% at 50% 0%, rgba(255,255,255,.08), transparent 72%)}
+.ga-gc:active{transform:translateY(2px) scale(.97);box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
+.ga-gc.off{opacity:.5}
+.ga-thumb{width:100%;aspect-ratio:1;object-fit:contain;pointer-events:none;position:relative;
+  filter:drop-shadow(0 8px 16px rgba(0,0,0,.5))}
+.ga-name{font-size:12px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.ga-sub{font-size:11px;color:var(--ga-dim);margin-top:3px;position:relative}
+.ga-empty{grid-column:1/-1;text-align:center;color:var(--ga-dim);padding:40px 0}
+.ga-off-badge{position:absolute;top:6px;left:6px;z-index:2;background:linear-gradient(135deg,#ff8a8a,#ff6b6b);color:#2a0a0a;
+  font-size:10px;font-weight:800;padding:3px 7px;border-radius:8px;box-shadow:0 3px 8px rgba(255,107,107,.4)}
+/* دستهٔ بیست‌ودوم: نوارِ اکشنِ دستهٔ معنایی — کوچک، چسبیده به چیپ‌ها، rgba صریح (بدونِ color-mix) */
+.ga-grpbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;padding:9px 12px;
+  border-radius:14px;background:linear-gradient(160deg,rgba(124,92,255,.16),rgba(60,168,255,.08));
+  border:1px solid var(--ga-line)}
+.ga-grpbar-n{font-size:12px;font-weight:800;color:#d6ccff;margin-inline-end:auto}
+.ga-grpbar .ga-chip{cursor:pointer}
+/* دستهٔ بیست‌وسوم: نتیجهٔ پاک‌سازیِ گروهیِ گیفت‌های کاربر — rgba صریح (بدونِ color-mix) */
+.ga-purge-result{margin-top:12px}
+.ga-purge-sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.ga-purge-pill{flex:1;min-width:120px;padding:10px 12px;border-radius:12px;border:1px solid var(--ga-line);
+  background:linear-gradient(165deg,#1a202c,#12161f);box-shadow:0 4px 12px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.05)}
+.ga-purge-pill b{display:block;font-size:16px;color:#d6ccff}
+.ga-purge-pill small{display:block;color:var(--ga-dim);font-size:11px;margin-top:3px}
+.ga-purge-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--ga-line);
+  border-radius:10px;margin-bottom:6px;background:rgba(255,255,255,.03);font-size:12px}
+.ga-purge-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ga-purge-row .del{color:var(--ga-red);font-weight:800}
+.ga-purge-row .keep{color:var(--ga-gold);font-weight:800}
+.ga-purge-sub{font-size:12px;font-weight:800;color:var(--ga-dim);margin:10px 2px 6px}
+</style>
+</head>
+<body class="ga-body">
+
+<!-- گیتِ دو مرحله‌ای: تا وقتی شماره/آیدی و رمزِ سازنده وارد نشود، هیچ داده‌ای لود نمی‌شود. -->
+<div id="ga-gate" class="ga-gate">
+  <span class="ga-gate-orb ga-gate-orb-1"></span>
+  <span class="ga-gate-orb ga-gate-orb-2"></span>
+  <span class="ga-gate-grid"></span>
+  <div class="ga-gate-card">
+    <div class="ga-gate-badge">
+      <span class="ga-gate-badge-glow"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1.2"/><path d="M5 12v7.2a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V12"/><path d="M12 8v13"/><path d="M12 8c-1.8 0-3.6-1.1-3.6-2.7 0-1 .8-1.8 1.8-1.8 1.6 0 2.5 2.2 2.8 4.5Z"/><path d="M12 8c1.8 0 3.6-1.1 3.6-2.7 0-1-.8-1.8-1.8-1.8-1.6 0-2.5 2.2-2.8 4.5Z"/></svg>
+    </div>
+    <div class="ga-gate-kicker">BLACK BOARD <span>•</span> GIFTS PANEL</div>
+    <h2>ورود به پنل مدیریت گیفت</h2>
+    <p>برای ورود، شمارهٔ موبایل، نام کاربری یا آیدی حساب سازنده را همراه رمز وارد کنید.</p>
+    <div class="ga-gate-field">
+      <span class="ga-gate-fi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+      <input id="ga-phone" class="ga-inp ga-gate-inp" placeholder="شماره موبایل، نام کاربری یا آیدی حساب" autocomplete="username" dir="ltr" onkeydown="if(event.key==='Enter'){event.preventDefault();gaReauth();}">
+    </div>
+    <div class="ga-gate-field">
+      <span class="ga-gate-fi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+      <input id="ga-pass" class="ga-inp ga-gate-inp ga-gate-pass" type="password" placeholder="رمز عبور" autocomplete="current-password" onkeydown="if(event.key==='Enter'){event.preventDefault();gaReauth();}">
+      <button type="button" class="ga-gate-eye" id="ga-pass-eye" onclick="gaTogglePass()" aria-label="نمایش یا پنهان‌کردن رمز"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+    </div>
+    <div id="ga-gate-err" class="ga-gate-err" hidden></div>
+    <button id="ga-gate-go" type="button" class="ga-gate-submit" onclick="gaReauth()"><span class="ga-gate-spin"></span><span class="ga-gate-submit-t">ورود به پنل</span></button>
+    <button type="button" class="ga-gate-back" onclick="location.href='/giftpay'">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      بازگشت به فروشگاه
+    </button>
+    <div class="ga-gate-auto"><span class="ga-gate-dot"></span> اگر در حساب سازنده وارد شده باشید، ورود خودکار انجام می‌شود.</div>
+  </div>
+</div>
+
+<div id="ga-app" hidden>
+<header class="ga-top">
+  <button class="ga-ic" onclick="location.href='/giftpay'" aria-label="بازگشت">‹</button>
+  <h1>🛠️ مدیریت گیفت</h1>
+  <button class="ga-ic" onclick="gaLock()" title="خروج از پنل" aria-label="قفل">⏻</button>
+</header>
+<nav class="ga-tabs">
+  <button class="ga-tab on" data-tab="catalog"  onclick="gaTab('catalog')">گیفت‌ها</button>
+  <button class="ga-tab"     data-tab="collections" onclick="gaTab('collections')">کالکشن‌ها</button>
+  <button class="ga-tab"     data-tab="distribute" onclick="gaTab('distribute')">توزیع</button>
+  <button class="ga-tab"     data-tab="add"      onclick="gaTab('add')">افزودن گیفت</button>
+  <button class="ga-tab"     data-tab="cats"     onclick="gaTab('cats')">دسته‌ها</button>
+  <button class="ga-tab"     data-tab="payouts"  onclick="gaTab('payouts')">درخواست‌های فروش</button>
+  <button class="ga-tab"     data-tab="users"    onclick="gaTab('users')">اهدا / حذف</button>
+  <button class="ga-tab"     data-tab="purge"    onclick="gaTab('purge')">پاک‌سازی گیفت‌ها</button>
+  <button class="ga-tab"     data-tab="stats"    onclick="gaTab('stats')">آمار</button>
+</nav>
+<main>
+  <section id="sec-catalog">
+    <div class="ga-setrow" id="ga-shopcount"></div>
+    <div class="ga-cats" id="ga-cats"></div>
+    <!-- دستهٔ بیست‌ودوم: ردیفِ دوم = دسته‌بندیِ معناییِ گیفت‌های models. کلیک روی یک دسته،
+         گیفت‌های مشابه را فیلتر و نوارِ اکشنِ «افزودن کل دسته به کالکشن / توزیع کل دسته»
+         را می‌آورد تا کل پک یک‌جا منتشر یا توزیع شود. -->
+    <div class="ga-cats" id="ga-gcats" style="margin-top:2px"></div>
+    <div class="ga-grpbar" id="ga-grpbar" hidden>
+      <span class="ga-grpbar-n" id="ga-grpbar-n"></span>
+      <select class="ga-inp" id="ga-grp-csel" style="max-width:150px;padding:6px 8px;font-size:12px"></select>
+      <button class="ga-chip" id="ga-grp-coll" onclick="gaGroupToCollection()">افزودن کل دسته به کالکشن</button>
+      <button class="ga-chip" id="ga-grp-dist" onclick="gaGroupToDistribute()">توزیع کل دسته</button>
+      <button class="ga-chip" id="ga-grp-clear" onclick="gaGroupClear()">✕</button>
+    </div>
+    <div class="ga-grid" id="ga-grid"><div class="ga-empty">در حال بارگذاری…</div></div>
+  </section>
+
+  <section id="sec-collections" hidden>
+    <div class="ga-panel ga-collection-form">
+      <h3>✨ ساخت یا ویرایش کالکشنِ فروشگاه</h3>
+      <input type="hidden" id="ga-c-id">
+      <div class="ga-two"><div><label class="ga-lbl">نام کالکشن</label><input id="ga-c-title" class="ga-inp" placeholder="مثلاً ویترین تابستانی"></div><div><label class="ga-lbl">شناسهٔ لاتین</label><input id="ga-c-slug" class="ga-inp" placeholder="summer-2026"></div></div>
+      <label class="ga-lbl">توضیح کوتاه</label><input id="ga-c-desc" class="ga-inp" placeholder="توضیحی که در فروشگاه دیده می‌شود">
+      <div class="ga-two"><div><label class="ga-lbl">آیکون</label><input id="ga-c-icon" class="ga-inp" value="🎁"></div><div><label class="ga-lbl">ترتیب نمایش</label><input id="ga-c-sort" class="ga-inp" inputmode="numeric" value="1"></div></div>
+      <div class="ga-two"><div><label class="ga-lbl">رنگ تأکیدی</label><input id="ga-c-accent" class="ga-inp" value="#7c5cff"></div><div><label class="ga-lbl">دستهٔ فنی (اختیاری)</label><select id="ga-c-tech" class="ga-inp"><option value="">کالکشن دستی</option></select></div></div>
+      <label class="ga-switch"><input type="checkbox" id="ga-c-published"><span></span></label><span class="ga-switch-label">در فروشگاه منتشر شود</span>
+      <div class="ga-s-btns"><button class="ga-btn ghost" onclick="gaCollectionReset()">پاک‌کردن فرم</button><button class="ga-btn pay" onclick="gaSaveCollection()">ذخیرهٔ کالکشن</button></div>
+    </div>
+    <div id="ga-collections-list"><div class="ga-empty">در حال بارگذاری…</div></div>
+  </section>
+
+  <section id="sec-distribute" hidden>
+    <div class="ga-panel"><h3>🎁 توزیعِ چندتایی</h3><p class="ga-help">در حالت دستی همهٔ گیفت‌های انتخاب‌شده به هر گیرنده می‌رسد؛ در حالت تصادفی برای هر گیرنده یک گیفت از کالکشن یا دستهٔ فنی انتخاب می‌شود.</p>
+      <div class="ga-two"><div><label class="ga-lbl">روش</label><select id="ga-d-mode" class="ga-inp" onchange="gaDistMode()"><option value="manual">انتخاب دستی</option><option value="random">تصادفی از منبع</option></select></div><div><label class="ga-lbl">کالکشن</label><select id="ga-d-collection" class="ga-inp"></select></div></div>
+      <label class="ga-lbl">دستهٔ فنی (برای حالت تصادفی)</label><select id="ga-d-tech" class="ga-inp"></select>
+      <label class="ga-lbl">گیرندگان (هر نام در یک خط)</label><textarea id="ga-d-users" class="ga-inp ga-area" placeholder="username1\nusername2"></textarea>
+      <div id="ga-d-gifts-wrap"><label class="ga-lbl">گیفت‌های انتخابی (هر کد در یک خط)</label><textarea id="ga-d-gifts" class="ga-inp ga-area" placeholder="nft_models_1001"></textarea></div>
+      <div id="ga-d-count-wrap"><label class="ga-lbl">تعداد گیفت تصادفی برای هر گیرنده</label><input id="ga-d-count" class="ga-inp" inputmode="numeric" value="1"></div>
+      <label class="ga-lbl">پیام همراه</label><input id="ga-d-msg" class="ga-inp" placeholder="اختیاری">
+      <button class="ga-btn pay" onclick="gaDistribute()">اجرای توزیع</button>
+    </div>
+    <div id="ga-distribution-result"></div>
+  </section>
+
+  <section id="sec-add" hidden>
+    <p class="ga-note">گیفتِ تازه بساز یا موجود را ویرایش کن. «نام پوشه» و «مدل» مسیرِ png/tgs را روی
+      dl.black-board.ir می‌سازند (دقیقاً مثل ساختارِ CDN). کد را خالی بگذاری، خودش ادامهٔ همان دسته می‌شود.</p>
+    <input type="hidden" id="ga-f-rowid">
+    <label class="ga-lbl">نام نمایشی</label>
+    <input id="ga-f-title" class="ga-inp" placeholder="مثلاً شکوفهٔ ساکورا" autocomplete="off">
+    <div class="ga-two">
+      <div><label class="ga-lbl">دسته</label><select id="ga-f-cat" class="ga-inp"></select></div>
+      <div><label class="ga-lbl">کد (اختیاری)</label><input id="ga-f-code" class="ga-inp" inputmode="numeric" placeholder="خودکار" autocomplete="off"></div>
+    </div>
+    <div class="ga-two">
+      <div><label class="ga-lbl">نام پوشه (folder)</label><input id="ga-f-folder" class="ga-inp" placeholder="مثلاً 5167939598143193218" autocomplete="off"></div>
+      <div><label class="ga-lbl">مدل (model)</label><input id="ga-f-model" class="ga-inp" placeholder="پیش‌فرض" autocomplete="off"></div>
+    </div>
+    <div class="ga-two">
+      <div><label class="ga-lbl">قیمت ریالی (زرین‌پال)</label><input id="ga-f-rial" class="ga-inp" inputmode="numeric" placeholder="۰ = غیرفعال" autocomplete="off"></div>
+      <div><label class="ga-lbl">قیمت سکه‌ای</label><input id="ga-f-coins" class="ga-inp" inputmode="numeric" placeholder="۰" autocomplete="off"></div>
+    </div>
+    <div class="ga-two">
+      <div><label class="ga-lbl">اموجی</label><input id="ga-f-emoji" class="ga-inp" placeholder="🎁" autocomplete="off"></div>
+      <div><label class="ga-lbl">کمیابی</label><select id="ga-f-rarity" class="ga-inp">
+        <option value="common">معمولی</option><option value="rare">کمیاب</option>
+        <option value="epic">حماسی</option><option value="legendary">افسانه‌ای</option></select></div>
+    </div>
+    <div class="ga-two">
+      <div><label class="ga-lbl">موجودی (۰ = نامحدود)</label><input id="ga-f-supply" class="ga-inp" inputmode="numeric" placeholder="۰" autocomplete="off"></div>
+      <div><label class="ga-lbl">در فروشگاه فعال باشد؟</label>
+        <label class="ga-switch"><input type="checkbox" id="ga-f-active" checked><span></span></label></div>
+    </div>
+    <div class="ga-s-btns">
+      <button class="ga-btn ghost" id="ga-f-reset" onclick="gaFormReset()">فرمِ خالی</button>
+      <button class="ga-btn pay" id="ga-f-save" onclick="gaSaveGift()">ذخیرهٔ گیفت</button>
+    </div>
+  </section>
+
+  <section id="sec-cats" hidden>
+    <p class="ga-note">فعال/غیرفعال‌کردنِ کلِ یک دسته. غیرفعال‌کردن یعنی همهٔ گیفت‌های آن دسته از
+      فروشگاه برداشته می‌شوند (هم دیده‌شدن، هم خریدپذیری).</p>
+    <div id="ga-catlist"><div class="ga-empty">در حال بارگذاری…</div></div>
+  </section>
+
+  <section id="sec-payouts" hidden>
+    <p class="ga-note">درخواست‌های فروشِ نقدیِ کاربران. شمارهٔ کاملِ کارت فقط اینجا (پشتِ رمز) دیده
+      می‌شود چون برای واریزِ دستی لازم است. بعد از واریز، «پرداخت شد» را بزن تا به فروشنده اعلام شود.</p>
+    <div id="ga-payouts"><div class="ga-empty">در حال بارگذاری…</div></div>
+  </section>
+
+  <section id="sec-users" hidden>
+    <div class="ga-panel">
+      <h3>🎁 اهدای گیفت به کاربر</h3>
+      <label class="ga-lbl">نام‌کاربری گیرنده</label>
+      <input id="ga-grant-user" class="ga-inp" placeholder="username بدونِ @" autocomplete="off">
+      <label class="ga-lbl">گیفت</label>
+      <select id="ga-grant-gift" class="ga-inp"></select>
+      <input id="ga-grant-msg" class="ga-inp" placeholder="پیام (اختیاری)" autocomplete="off">
+      <button class="ga-btn pay" onclick="gaGrant()" id="ga-grant-go">اهدای رایگان</button>
+    </div>
+    <div class="ga-panel">
+      <h3>🗑️ حذفِ گیفت از پروفایلِ کاربر</h3>
+      <label class="ga-lbl">با کدِ گیفت</label>
+      <input id="ga-rm-code" class="ga-inp" placeholder="کدِ یکتای گیفت" autocomplete="off">
+      <div class="ga-orsep">— یا —</div>
+      <div class="ga-two">
+        <div><label class="ga-lbl">نام‌کاربری</label><input id="ga-rm-user" class="ga-inp" placeholder="username" autocomplete="off"></div>
+        <div><label class="ga-lbl">سریال</label><input id="ga-rm-serial" class="ga-inp" inputmode="numeric" placeholder="#" autocomplete="off"></div>
+      </div>
+      <button class="ga-btn danger" onclick="gaRemoveGift()" id="ga-rm-go">حذفِ گیفت</button>
+    </div>
+  </section>
+
+  <section id="sec-purge" hidden>
+    <div class="ga-panel">
+      <h3>🧹 حذف گروهی گیفت‌های یک کاربر</h3>
+      <p class="ga-help">آیدی کاربر یا نام‌کاربری را وارد کن؛ همهٔ گیفت‌های فروخته‌نشدهٔ او حذف می‌شوند تا کد و سریال‌شان
+        آزاد شود و همان گیفت دوباره از فروشگاه قابل خرید باشد. ۱۱۰٪ ارزش هر گیفت (۱۰٪ بیشتر از ارزش آن) به بلک کوین
+        حساب او اضافه می‌شود. آگهی‌های بازِ بازار و درخواست‌های فروشِ نقدیِ در انتظار هم لغو می‌شوند.</p>
+      <label class="ga-lbl">آیدی کاربر یا نام‌کاربری</label>
+      <input id="ga-purge-user" class="ga-inp" placeholder="آیدی کاربر (یا username بدون @)" autocomplete="off">
+      <label class="ga-lbl">باکس معافیت — گیفت‌هایی که نباید حذف شوند (با کاما یا خط جدید: کدِ یکتا، آیدیِ ردیف، کد نمایشی، کلید کاتالوگ یا نام)</label>
+      <textarea id="ga-purge-exempt" class="ga-inp ga-area" placeholder="مثلاً 1001, nft_models_1020, a1b2c3d4e5f6"></textarea>
+      <button class="ga-btn danger" id="ga-purge-go" onclick="gaPurgeUser()">حذف گیفت‌های این کاربر</button>
+      <div id="ga-purge-result" class="ga-purge-result"></div>
+    </div>
+  </section>
+
+  <section id="sec-stats" hidden>
+    <div id="ga-stats"><div class="ga-empty">در حال بارگذاری…</div></div>
+  </section>
+</main>
+</div>
+
+<!-- شیتِ جزئیات/ویرایشِ یک گیفت از کاتالوگ -->
+<div id="ga-sheet" class="ga-sheet" hidden>
+  <div class="ga-sheet-card">
+    <div class="ga-grab"></div>
+    <div class="ga-hero" id="ga-hero"><div id="ga-anim" class="ga-anim"></div></div>
+    <h2 id="ga-s-title">—</h2>
+    <div class="ga-s-meta" id="ga-s-meta">—</div>
+    <div class="ga-s-btns ga-wrap">
+      <button class="ga-btn mini" onclick="gaEditCurrent()">ویرایش</button>
+      <button class="ga-btn mini" id="ga-s-toggle" onclick="gaToggleActive()">—</button>
+      <button class="ga-btn mini" onclick="gaBuyers()">خریداران</button>
+      <button class="ga-btn mini danger" onclick="gaDeleteCurrent()">حذف</button>
+    </div>
+    <button class="ga-btn ghost" onclick="gaCloseSheet()">بستن</button>
+  </div>
+</div>
+
+<!-- شیتِ خریدارانِ یک گیفت -->
+<div id="ga-bsheet" class="ga-sheet" hidden>
+  <div class="ga-sheet-card">
+    <div class="ga-grab"></div>
+    <h2 id="ga-b-title">خریداران</h2>
+    <div id="ga-b-list" class="ga-b-list"><div class="ga-empty">در حال بارگذاری…</div></div>
+    <button class="ga-btn ghost" onclick="gaCloseBuyers()">بستن</button>
+  </div>
+</div>
+
+<!-- شیتِ اعضای کالکشن: به‌جای prompt، انتخابِ گیفت و قیمتِ همان عضویت در یک فرمِ قابلِ اسکرول انجام می‌شود. -->
+<div id="ga-members-sheet" class="ga-sheet" hidden>
+  <div class="ga-sheet-card ga-members-card">
+    <div class="ga-grab"></div>
+    <h2 id="ga-members-title">اعضای کالکشن</h2>
+    <p class="ga-help">گیفت‌ها را برای این کالکشن انتخاب کن؛ قیمتِ خالی از قیمت پایهٔ همان گیفت استفاده می‌کند.</p>
+    <div id="ga-members-list"><div class="ga-empty">در حال بارگذاری…</div></div>
+    <div class="ga-s-btns"><button class="ga-btn ghost" onclick="gaCloseMembers()">انصراف</button><button class="ga-btn pay" onclick="gaSaveMembers()">ذخیرهٔ اعضا</button></div>
+  </div>
+</div>
+
+
+
+<style>
+/* دستهٔ بیست‌وسوم: گرافیک تازهٔ گیت ورود + رفع باگ «بعد از ورود موفق همان‌جا می‌ماند». ریشهٔ باگ این بود
+   که .ga-gate{display:flex} بر [hidden] مرورگر غلبه می‌کرد و gate با وجود hidden=true دیده می‌ماند. */
+.ga-gate{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;
+  background:radial-gradient(90% 60% at 50% -10%,rgba(124,92,255,.30),transparent 62%),
+    radial-gradient(70% 50% at 100% 100%,rgba(0,211,167,.14),transparent 60%),
+    radial-gradient(60% 40% at 0% 100%,rgba(255,207,90,.08),transparent 60%),#080b12}
+.ga-gate[hidden]{display:none!important}
+.ga-gate-grid{position:absolute;inset:0;opacity:.4;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:42px 42px;-webkit-mask-image:radial-gradient(65% 60% at 50% 45%,#000 20%,transparent 80%);
+  mask-image:radial-gradient(65% 60% at 50% 45%,#000 20%,transparent 80%)}
+.ga-gate-orb{position:absolute;border-radius:50%;filter:blur(10px);pointer-events:none;opacity:.7}
+.ga-gate-orb-1{width:260px;height:260px;top:-90px;right:-70px;
+  background:radial-gradient(circle,rgba(124,92,255,.55),rgba(124,92,255,0) 68%);animation:gaGateFloat 7s ease-in-out infinite}
+.ga-gate-orb-2{width:300px;height:300px;bottom:-130px;left:-90px;
+  background:radial-gradient(circle,rgba(0,211,167,.35),rgba(0,211,167,0) 68%);animation:gaGateFloat 9s ease-in-out infinite reverse}
+.ga-gate-card{position:relative;width:100%;max-width:410px;padding:30px 26px 22px;text-align:center;border-radius:28px;
+  background:linear-gradient(165deg,rgba(30,37,54,.96),rgba(14,18,27,.98));border:1px solid rgba(255,255,255,.10);
+  box-shadow:0 34px 80px rgba(0,0,0,.65),0 0 0 1px rgba(124,92,255,.12),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -30px 60px rgba(0,0,0,.25);
+  animation:gaGateIn .42s cubic-bezier(.2,.8,.2,1) both}
+.ga-gate-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(85% 38% at 50% 0%,rgba(124,92,255,.22),transparent 70%)}
+.ga-gate-badge{position:relative;width:74px;height:74px;margin:0 auto 14px;border-radius:23px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(145deg,#8b6bff,#5b3ee0 58%,#00b894);border:1px solid rgba(255,255,255,.20);
+  box-shadow:0 16px 34px rgba(124,92,255,.45),0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 18px rgba(0,0,0,.18)}
+.ga-gate-badge svg{width:36px;height:36px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+.ga-gate-badge-glow{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,255,.42),rgba(124,92,255,0) 68%);z-index:-1;filter:blur(4px)}
+.ga-gate-kicker{font-size:10px;letter-spacing:1.6px;font-weight:800;color:rgba(190,180,255,.78);margin-bottom:8px;direction:ltr}
+.ga-gate-kicker span{color:var(--ga-gold);margin:0 4px}
+.ga-gate-card h2{margin:0 0 8px;font-size:20px;font-weight:800;letter-spacing:-.2px}
+.ga-gate-card p{color:var(--ga-dim);font-size:12.5px;line-height:1.9;margin:0 0 18px}
+.ga-gate-field{position:relative;margin-bottom:11px;direction:ltr}
+.ga-gate-fi{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:19px;height:19px;color:rgba(170,185,215,.75);pointer-events:none;display:grid;place-items:center}
+.ga-gate-fi svg{width:19px;height:19px}
+.ga-gate-inp{height:50px;padding:0 42px;border-radius:15px;font-size:14px;text-align:left;background:rgba(8,11,18,.72);
+  border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 2px 10px rgba(0,0,0,.45);transition:border-color .18s,box-shadow .18s,background .18s}
+.ga-gate-inp::placeholder{color:rgba(154,167,189,.62);direction:rtl;text-align:right;padding:0 42px 0 42px}
+.ga-gate-inp:focus{outline:none;border-color:rgba(124,92,255,.85);background:rgba(10,14,24,.92);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.45),0 0 0 4px rgba(124,92,255,.18),0 8px 22px rgba(0,0,0,.25)}
+.ga-gate-pass{padding-right:46px}
+.ga-gate-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:11px;border:0;
+  background:transparent;color:rgba(170,185,215,.7);cursor:pointer;display:grid;place-items:center;padding:0}
+.ga-gate-eye:hover{background:rgba(255,255,255,.06);color:#fff}
+.ga-gate-eye.on{color:var(--ga-gold);background:rgba(255,207,90,.10)}
+.ga-gate-eye svg{width:19px;height:19px}
+.ga-gate-err{display:flex;align-items:center;gap:8px;text-align:right;background:rgba(255,107,107,.12);color:#ffb3b3;
+  border:1px solid rgba(255,107,107,.32);border-radius:13px;padding:11px 12px;font-size:12.5px;font-weight:700;line-height:1.7;
+  margin:2px 0 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.ga-gate-err[hidden]{display:none!important}
+.ga-gate-err::before{content:"!";flex:none;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(255,107,107,.28);color:#ffd0d0;font-weight:900;font-size:12px}
+.ga-gate-card.ga-shake{animation:gaShake .38s ease}
+.ga-gate-submit{position:relative;width:100%;height:52px;margin-top:4px;border:0;border-radius:16px;cursor:pointer;font-family:inherit;
+  font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#8b6bff 0%,#6a4bf0 50%,#00b894 130%);
+  box-shadow:0 14px 30px rgba(124,92,255,.42),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 18px rgba(0,0,0,.18);
+  display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .12s,box-shadow .18s,filter .18s;overflow:hidden}
+.ga-gate-submit::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-90px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);transform:skewX(-18deg);animation:gaGateShine 3.6s ease-in-out infinite}
+.ga-gate-submit:hover{filter:brightness(1.07);box-shadow:0 18px 36px rgba(124,92,255,.5),inset 0 1px 0 rgba(255,255,255,.4)}
+.ga-gate-submit:active{transform:translateY(2px) scale(.99)}
+.ga-gate-submit[disabled]{opacity:.72;cursor:wait;pointer-events:none}
+.ga-gate-spin{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;display:none;animation:gaSpin .7s linear infinite}
+.ga-gate-submit.loading .ga-gate-spin{display:block}
+.ga-gate-back{width:100%;margin-top:10px;padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.035);color:var(--ga-dim);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;transition:background .18s,color .18s}
+.ga-gate-back:hover{background:rgba(255,255,255,.07);color:#fff}
+.ga-gate-auto{margin-top:14px;padding-top:13px;border-top:1px solid rgba(255,255,255,.07);color:rgba(154,167,189,.85);
+  font-size:11.5px;line-height:1.8;display:flex;align-items:center;justify-content:center;gap:7px}
+.ga-gate-dot{width:7px;height:7px;border-radius:50%;background:#00d3a7;box-shadow:0 0 10px rgba(0,211,167,.8);flex:none;animation:gaPulse 2s ease-in-out infinite}
+@keyframes gaGateFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,18px,0)}}
+@keyframes gaGateIn{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes gaShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+@keyframes gaGateShine{0%,55%{left:-90px}80%,100%{left:calc(100% + 60px)}}
+@keyframes gaSpin{to{transform:rotate(360deg)}}
+@keyframes gaPulse{50%{opacity:.35}}
+@media (max-height:560px){.ga-gate{align-items:flex-start;padding-top:14px;padding-bottom:14px;overflow-y:auto}.ga-gate-card{padding-top:20px;margin:auto 0}}
+@media (prefers-reduced-motion:reduce){.ga-gate-orb,.ga-gate-card,.ga-gate-submit::after,.ga-gate-dot,.ga-gate-spin{animation:none!important}}
+.ga-note{color:var(--ga-dim);font-size:13px;line-height:1.9;background:linear-gradient(165deg,#1a202c,#141923);
+  border:1px solid var(--ga-line);border-radius:14px;padding:12px 14px;margin:0 0 14px;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.ga-setrow{background:linear-gradient(165deg,#1b2130,#12161f);border:1px solid var(--ga-line);border-radius:14px;
+  padding:11px 14px;margin-bottom:12px;font-size:13px;color:var(--ga-dim);font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.ga-setrow b{color:var(--ga-gold)}
+.ga-lbl{display:block;font-size:12px;color:var(--ga-dim);margin:10px 2px 5px;font-weight:700}
+.ga-inp{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--ga-line);
+  background:#0d1119;color:var(--ga-txt);font-family:inherit;font-size:14px;box-shadow:inset 0 2px 6px rgba(0,0,0,.4)}
+.ga-inp:focus{outline:none;border-color:var(--ga-acc);box-shadow:inset 0 2px 6px rgba(0,0,0,.4),0 0 0 3px rgba(124,92,255,.2)}
+select.ga-inp{appearance:none}
+.ga-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ga-s-btns{display:flex;gap:10px;margin-top:18px}
+.ga-s-btns.ga-wrap{flex-wrap:wrap}
+.ga-btn{flex:1;padding:14px;border-radius:14px;border:0;font-weight:800;cursor:pointer;font-family:inherit;font-size:15px;
+  transition:transform .12s;box-shadow:0 6px 14px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+.ga-btn:active{transform:translateY(2px)}
+.ga-btn.ghost{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03));color:var(--ga-dim);width:100%;margin-top:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.ga-btn.pay{background:linear-gradient(135deg,#00e6b8,#00a884);color:#00110c;width:100%;box-shadow:0 8px 20px rgba(0,211,167,.4),inset 0 1px 0 rgba(255,255,255,.3)}
+.ga-btn.danger{background:linear-gradient(135deg,rgba(255,107,107,.26),rgba(255,107,107,.12));color:var(--ga-red);box-shadow:0 6px 14px rgba(255,107,107,.2),inset 0 1px 0 rgba(255,255,255,.08)}
+.ga-btn.mini{flex:1 1 40%;font-size:13px;padding:11px;background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));color:var(--ga-txt)}
+.ga-btn.mini.danger{background:linear-gradient(135deg,rgba(255,107,107,.24),rgba(255,107,107,.1));color:var(--ga-red)}
+.ga-btn[disabled]{opacity:.5;pointer-events:none}
+.ga-switch{position:relative;display:inline-block;width:52px;height:30px;margin-top:6px}
+.ga-switch input{display:none}
+.ga-switch span{position:absolute;inset:0;background:#2a3242;border-radius:99px;transition:.2s;cursor:pointer;box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+.ga-switch span:before{content:"";position:absolute;width:24px;height:24px;right:3px;top:3px;
+  background:linear-gradient(180deg,#fff,#dfe5ee);border-radius:50%;transition:.2s;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.ga-switch input:checked+span{background:linear-gradient(135deg,#00e6b8,#00a884)}
+.ga-switch input:checked+span:before{transform:translateX(-22px)}
+.ga-panel{background:linear-gradient(165deg,#1b2130,#12161f);border:1px solid var(--ga-line);border-radius:16px;padding:15px 16px;margin-bottom:14px;box-shadow:0 8px 20px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
+.ga-panel h3{margin:0 0 6px;font-size:15px;font-weight:800}
+.ga-orsep{text-align:center;color:var(--ga-dim);font-size:12px;margin:10px 0 4px}
+.ga-catrow{display:flex;align-items:center;gap:12px;background:linear-gradient(165deg,#1b2130,#12161f);border:1px solid var(--ga-line);
+  border-radius:14px;padding:13px 14px;margin-bottom:10px;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.ga-catrow .t{flex:1;font-weight:800;font-size:14px}
+.ga-catrow small{display:block;color:var(--ga-dim);font-weight:600;margin-top:3px}
+.ga-sheet{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(3px)}
+.ga-sheet[hidden]{display:none}
+.ga-sheet-card{width:100%;max-width:520px;background:linear-gradient(180deg,#1b2130,#12161f);border-radius:26px 26px 0 0;
+  border:1px solid var(--ga-line);border-bottom:0;padding:10px 18px 26px;max-height:90vh;overflow-y:auto;animation:gaUp .24s ease;box-shadow:0 -20px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08)}
+@keyframes gaUp{from{transform:translateY(40px);opacity:.3}to{transform:none;opacity:1}}
+.ga-grab{width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.22);margin:2px auto 12px}
+.ga-hero{position:relative;border-radius:20px;padding:22px;display:grid;place-items:center;margin-bottom:14px;
+  background:radial-gradient(circle at 50% 35%, rgba(124,92,255,.34), rgba(15,18,26,.72));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -34px 54px rgba(0,0,0,.36),0 12px 30px rgba(0,0,0,.4)}
+.ga-hero::after{content:"";position:absolute;z-index:0;bottom:16px;left:50%;transform:translateX(-50%);
+  width:110px;height:20px;border-radius:50%;background:rgba(0,0,0,.4);filter:blur(9px)}
+.ga-anim{position:relative;z-index:1;width:170px;height:170px;filter:drop-shadow(0 10px 20px rgba(0,0,0,.5))}
+.ga-sheet-card h2{margin:2px 0 4px;font-size:19px;font-weight:800;text-align:center}
+.ga-s-meta{text-align:center;color:var(--ga-dim);font-size:13px;line-height:1.9;margin-bottom:6px}
+.ga-s-meta b{color:var(--ga-gold)}
+.ga-b-list{margin:10px 0}
+.ga-sale{display:flex;align-items:center;gap:12px;background:linear-gradient(165deg,#141a25,#0e121a);border:1px solid var(--ga-line);
+  border-radius:14px;padding:13px 14px;margin-bottom:10px;box-shadow:0 5px 14px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04)}
+.ga-sale .t{flex:1}.ga-sale .t b{font-size:14px}.ga-sale .t small{display:block;color:var(--ga-dim);margin-top:4px;line-height:1.7}
+.ga-badge{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.ga-badge.pending{background:rgba(255,207,90,.18);color:var(--ga-gold)}
+.ga-badge.paid{background:rgba(0,211,167,.18);color:var(--ga-acc2)}
+.ga-badge.rejected{background:rgba(255,90,90,.18);color:#ff8a8a}
+.ga-po-btns{display:flex;gap:8px;margin-top:10px}
+.ga-po-btns button{flex:1;padding:10px;border-radius:11px;border:0;font-weight:800;font-family:inherit;cursor:pointer;font-size:13px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transition:transform .12s}
+.ga-po-btns button:active{transform:translateY(1px)}
+.ga-po-pay{background:linear-gradient(135deg,rgba(0,211,167,.28),rgba(0,211,167,.14));color:var(--ga-acc2)}
+.ga-po-rej{background:linear-gradient(135deg,rgba(255,107,107,.26),rgba(255,107,107,.12));color:var(--ga-red)}
+.ga-card-r{background:linear-gradient(165deg,#1b2130,#12161f);border:1px solid var(--ga-line);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.ga-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ga-stat{position:relative;background:linear-gradient(165deg,#1b2130,#12161f);border:1px solid var(--ga-line);border-radius:16px;padding:16px;text-align:center;
+  box-shadow:0 8px 18px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden}
+.ga-stat::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(70% 40% at 50% 0%, rgba(255,255,255,.06), transparent 70%)}
+.ga-stat b{display:block;font-size:23px;font-weight:800;color:var(--ga-gold);text-shadow:0 2px 10px rgba(255,207,90,.3);position:relative}
+.ga-stat small{color:var(--ga-dim);font-size:12px;position:relative}
+.ga-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(30px);
+  background:linear-gradient(180deg,#242c3b,#151b26);color:#fff;padding:13px 20px;border-radius:14px;font-weight:700;font-size:14px;
+  border:1px solid var(--ga-line);opacity:0;transition:.25s;z-index:400;pointer-events:none;max-width:90vw;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.ga-toast.show{opacity:1;transform:translateX(-50%)}
+.ga-member-row{display:grid;grid-template-columns:24px 48px 1fr 92px;align-items:center;gap:8px;padding:9px;border:1px solid var(--ga-line);border-radius:12px;margin-bottom:7px;background:rgba(255,255,255,.03)}.ga-member-row img{width:48px;height:48px;object-fit:contain}.ga-member-row span{min-width:0}.ga-member-row b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ga-member-row small{display:block;color:var(--ga-dim);font-size:10px;margin-top:3px}.ga-member-price{width:92px;padding:8px;border-radius:9px;border:1px solid var(--ga-line);background:#0d1119;color:var(--ga-txt);font-family:inherit}.ga-help{color:var(--ga-dim);font-size:12px;line-height:1.8}.ga-area{min-height:90px;resize:vertical}.ga-switch-label{display:inline-block;margin:8px;color:var(--ga-dim);font-size:12px}.ga-collection-row button{font-size:11px;padding:8px}
+</style>
+
+<script>
+/* دستهٔ هفتم: منطقِ پنلِ مدیریتِ گیفت. توکنِ لاگین (gtoken، ۳۰ دقیقه) از /api/giftadmin/reauth.
+   بدونِ ?. و ?? — WebViewِ هدف قدیمی است. هیچ داده‌ای پیش از reauth لود نمی‌شود؛ همین گیتِ
+   دو مرحله‌ایِ خواسته‌شده است. */
+/* آیتم ۴ (دستهٔ هجدهم): «پنل ادمین هم بعد وارد کردن شماره و رمز وارد نمیشه». ریشه: client.js
+   توکنِ لاگین را در کوکیِ bb_token می‌گذارد نه localStorage، پس این خطِ فقط-localStorage خالی
+   می‌ماند → هدرِ Authorization نمی‌رفت → authMiddlewareِ /api/giftadmin/reauth رد می‌کرد و ورود
+   شکست می‌خورد. مثلِ giftpay.html اول از کوکی می‌خوانیم، بعد localStorage به‌عنوان fallback. */
+var TOKEN=(function(){try{var m=document.cookie.match(/(?:^|; )bb_token=([^;]+)/);if(m)return decodeURIComponent(m[1]);}catch(e){}try{return localStorage.getItem('bb_token')||'';}catch(e){}return '';})();
+var GTOKEN='';
+var CATALOG=[], CATS=[], COLLECTIONS=[], TECH_LIBRARY=[], curCat='all', gridList=[], curGift=null, animInst=null, modelDefault='';
+var FA=['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+function fa(n){return String(n).replace(/[0-9]/g,function(d){return FA[+d];});}
+function faToEn(s){return String(s).replace(/[۰-۹]/g,function(c){return String(FA.indexOf(c));});}
+function money(n){n=Number(n)||0;return fa(n.toLocaleString('en-US'))+' ریال';}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function toast(m){var t=document.getElementById('ga-toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2600);}
+function H(){var h={};if(TOKEN)h['Authorization']='Bearer '+TOKEN;if(GTOKEN)h['X-Gift-Admin']=GTOKEN;return h;}
+function api(path,method,body){
+  var o={method:method||'GET',headers:{}},hh=H();for(var k in hh)o.headers[k]=hh[k];
+  if(body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}
+  return fetch(path,o).then(function(r){return r.json();}).catch(function(){return {success:false,error:'خطای شبکه'};});
+}
+var NFT_KIND_FA={store:'خرید فروشگاه',market:'خرید از بازار',resale:'خرید از بازار',grant:'اهدای رایگان',cash_out:'فروشِ نقدی'};
+
+function gaTogglePass(){
+  var i=document.getElementById('ga-pass'), b=document.getElementById('ga-pass-eye');
+  if(!i) return;
+  var show=i.type==='password';
+  i.type=show?'text':'password';
+  if(b) b.classList.toggle('on',show);
+}
+function gaReauth(){
+  /* دستهٔ بیست‌وسوم: ورود با شماره، نام‌کاربری یا آیدی حساب. پیش‌تر اینجا فقط ارقام و + نگه داشته
+     می‌شد و نام‌کاربری/آیدی ۳۲هگز خالی می‌شد و هرگز به سرور نمی‌رسید. */
+  var ident=document.getElementById('ga-phone').value.trim();
+  var pass=document.getElementById('ga-pass').value;
+  var err=document.getElementById('ga-gate-err');
+  var card=document.querySelector('.ga-gate-card');
+  function shake(){ if(!card) return; card.classList.remove('ga-shake'); void card.offsetWidth; card.classList.add('ga-shake'); }
+  if(!ident||!pass){err.hidden=false;err.textContent='شناسه و رمز حساب را وارد کنید';shake();return;}
+  var btn=document.getElementById('ga-gate-go');
+  if(btn.disabled) return;
+  btn.disabled=true; btn.classList.add('loading'); err.hidden=true;
+  try{sessionStorage.removeItem('ga_locked');}catch(e){}
+  api('/api/giftadmin/reauth','POST',{identifier:ident,phone:ident,password:pass}).then(function(d){
+    btn.disabled=false; btn.classList.remove('loading');
+    if(d&&d.success&&d.gtoken){
+      /* دستهٔ بیست‌ودوم: توکنِ نشستِ برگشتی از reauth را هم ذخیره می‌کنیم. پیش از این فقط
+         gtoken نگه داشته می‌شد و TOKEN به کوکیِ bb_tokenِ قبلی وابسته بود؛ روی دستگاهی که
+         کوکی نداشت، Authorization خالی می‌رفت و authMiddlewareِ /api/giftadmin/storefront
+         بی‌صدا 401 می‌داد → «وارد نمی‌شد». همین یک خط نشست را واقعاً می‌سازد. */
+      if(d.token){TOKEN=d.token;try{document.cookie='bb_token='+encodeURIComponent(d.token)+'; path=/; max-age=2592000; SameSite=Strict';}catch(e){}}
+      GTOKEN=d.gtoken;err.hidden=true;err.textContent='';
+      document.getElementById('ga-gate').hidden=true;
+      document.getElementById('ga-app').hidden=false;
+      document.getElementById('ga-pass').value='';
+      loadCatalog();
+    }else{err.hidden=false;err.textContent=(d&&d.error)||'ورود ناموفق';shake();}
+  });
+}
+function gaLock(){
+  /* خروج دستی از پنل: پرچم ga_locked مانع ورود خودکار با همان نشستِ مرورگر می‌شود تا دکمهٔ قفل واقعاً قفل کند. */
+  GTOKEN='';
+  try{sessionStorage.setItem('ga_locked','1');}catch(e){}
+  location.reload();
+}
+function gaTab(name){
+  var secs=['catalog','collections','distribute','add','cats','payouts','users','purge','stats'];
+  for(var i=0;i<secs.length;i++)document.getElementById('sec-'+secs[i]).hidden=(secs[i]!==name);
+  var tabs=document.querySelectorAll('.ga-tab');
+  for(var j=0;j<tabs.length;j++)tabs[j].classList.toggle('on',tabs[j].getAttribute('data-tab')===name);
+  if(name==='cats')renderCats2();
+  if(name==='collections')renderCollections();
+  if(name==='distribute'){fillDistributionSources();loadDistributions();}
+  if(name==='payouts')loadPayouts();
+  if(name==='stats')loadStats();
+}
+/* SCRIPT_C2 */
+function fetchLottieJson(url){
+  return fetch(url).then(function(r){return r.arrayBuffer();}).then(function(buf){
+    var b=new Uint8Array(buf);
+    if(b.length>2&&b[0]===0x1f&&b[1]===0x8b)return JSON.parse(pako.inflate(b,{to:'string'}));
+    return JSON.parse(new TextDecoder('utf-8').decode(b));
+  });
+}
+function stopAnim(){if(animInst){try{animInst.destroy();}catch(e){}animInst=null;}}
+function playAnim(url){
+  stopAnim();var box=document.getElementById('ga-anim');box.innerHTML='';
+  if(!url){box.innerHTML='<div style="font-size:64px">🎁</div>';return;}
+  fetchLottieJson(url).then(function(data){
+    animInst=lottie.loadAnimation({container:box,renderer:'svg',loop:true,autoplay:true,animationData:data});
+  }).catch(function(){box.innerHTML='<div style="font-size:64px">🎁</div>';});
+}
+function loadCatalog(){
+  return loadGiftGroups().then(function(){return api('/api/giftadmin/storefront');}).then(function(d){
+    if(!d||d.success===false){toast('دسترسی ندارید یا توکن منقضی شده');return;}
+    CATALOG=(d.gifts||d.library)||[]; TECH_LIBRARY=CATALOG.slice(); COLLECTIONS=d.collections||[]; CATS=d.categories||[];
+    modelDefault=d.modelDefault||''; fillCatSelects();fillGrantSelect();fillCollectionTech();fillDistributionSources();
+    renderCats();renderGrid();updateShopCount();
+  });
+}
+function updateShopCount(){
+  var on=CATALOG.filter(function(g){return g.active;}).length;
+  document.getElementById('ga-shopcount').innerHTML=
+    'در فروشگاه فعال: <b>'+fa(on)+'</b> از '+fa(CATALOG.length)+' گیفت. برای کم/زیادکردنِ تعدادِ دیده‌شونده در بازی، هر گیفت را از کارتش فعال/غیرفعال کن.';
+}
+function renderCats(){
+  var h='<button class="ga-chip'+(curCat==='all'?' on':'')+'" onclick="setCat(\'all\')">همهٔ کتابخانه</button>';
+  CATS.forEach(function(c){h+='<button class="ga-chip'+(curCat===c.key?' on':'')+'" onclick="setCat(\''+c.key+'\')">'+esc(c.title)+'</button>';});
+  document.getElementById('ga-cats').innerHTML=h;
+  renderGCats();
+}
+function setCat(k){curCat=k;renderCats();renderGrid();}
+/* دستهٔ بیست‌ودوم: دسته‌بندیِ معناییِ گیفت‌های models از gift-groups.json (نقشهٔ name→دستهٔ
+   فارسی که با کلیدواژه ساخته شده). curGroup فقط روی دستهٔ فنیِ 'models' معنا پیدا می‌کند —
+   وگرنه همان فیلترِ دستهٔ فنی جاری است. هر چیپ کلیک شود، gridList به گیفت‌های همان گروه
+   محدود و نوارِ اکشنِ کلِ پک دیده می‌شود. */
+var GIFT_GROUPS={}, GIFT_GROUP_ORDER=[], curGroup='';
+function loadGiftGroups(){
+  return fetch('gift-groups.json').then(function(r){return r.json();}).then(function(d){
+    GIFT_GROUPS=(d&&d.groups)||{}; GIFT_GROUP_ORDER=(d&&d.order)||Object.keys(GIFT_GROUPS);
+  }).catch(function(){GIFT_GROUPS={};GIFT_GROUP_ORDER=[];});
+}
+function giftGroupOf(g){var n=(g&&(g.giftName||g.gift||g.title))||'';return GIFT_GROUPS[n]||'متفرقه';}
+function renderGCats(){
+  var el=document.getElementById('ga-gcats');if(!el)return;
+  /* فقط وقتی دستهٔ فنیِ models باز است معنایی را نشان بده — مال گیفت‌های همان پوشه است. */
+  if(curCat!=='models'){el.innerHTML='';var b=document.getElementById('ga-grpbar');if(b)b.hidden=true;curGroup='';return;}
+  var present={};CATALOG.forEach(function(g){if(g.category==='models')present[giftGroupOf(g)]=1;});
+  var h='';GIFT_GROUP_ORDER.forEach(function(gn){
+    if(!present[gn])return;
+    h+='<button class="ga-chip'+(curGroup===gn?' on':'')+'" onclick="gaGroupSet(\''+esc(gn).replace(/'/g,'')+'\')">'+esc(gn)+'</button>';
+  });
+  el.innerHTML=h;
+}
+function gaGroupSet(gn){curGroup=(curGroup===gn?'':gn);renderGCats();renderGrid();
+  /* دستهٔ بیست‌ودوم: وقتی دسته فعال شد، فهرستِ کالکشن‌های دستی را برای «افزودن کل دسته» پر کن. */
+  var sel=document.getElementById('ga-grp-csel');
+  if(sel){var manual=COLLECTIONS.filter(function(c){return c.kind!=='technical';});
+    sel.innerHTML='<option value="">— کالکشن دستی —</option>'+manual.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>';}).join('');}
+}
+function gaGroupClear(){curGroup='';renderGCats();renderGrid();}
+function gaGroupKeys(){
+  return CATALOG.filter(function(g){return g.category==='models'&&giftGroupOf(g)===curGroup;})
+    .map(function(g){return g.key;});
+}
+function gaGroupToCollection(){
+  var keys=gaGroupKeys();if(!keys.length){toast('دسته‌ای انتخاب نشده');return;}
+  /* کالکشن از select داخل همان نوار انتخاب می‌شود (window.prompt در این پروژه ممنوع است).
+     فقط کالکشن‌های دستی قابل‌افزودن‌اند؛ کالکشن‌های فنی خودکار از روی دستهٔ فنی ساخته می‌شوند. */
+  var sel=document.getElementById('ga-grp-csel'),id=sel&&sel.value;
+  var c=COLLECTIONS.find(function(x){return x.id===id;});
+  if(!c){toast('یک کالکشنِ دستی را از فهرست انتخاب کن');return;}
+  var base=(c.items||[]).map(function(x){return x.key||x.giftKey||x.gift_key;});
+  keys.forEach(function(k){if(base.indexOf(k)<0)base.push(k);});
+  MEMBER_KEYS=base;MEMBER_COLLECTION=c;
+  document.getElementById('ga-members-title').textContent='اعضای «'+c.title+'» (دستهٔ '+curGroup+' تیک خورد)';
+  document.getElementById('ga-members-list').innerHTML=TECH_LIBRARY.map(function(g){var on=MEMBER_KEYS.indexOf(g.key)>=0,item=(c.items||[]).find(function(x){return (x.key||x.giftKey||x.gift_key)===g.key;});return '<label class="ga-member-row"><input type="checkbox" data-gift-key="'+esc(g.key)+'" '+(on?'checked':'')+'><img src="'+esc(g.png)+'" onerror="this.style.display=\'none\'"><span><b>'+esc(g.title)+'</b><small>'+esc(g.categoryTitle||g.category)+' · '+money(g.priceRial||0)+'</small></span><input class="ga-member-price" data-price-key="'+esc(g.key)+'" value="'+(item&&item.priceRialOverride!==undefined&&item.priceRialOverride!==null?fa(item.priceRialOverride):'')+'" inputmode="numeric" placeholder="پایه"></label>';}).join('');
+  document.getElementById('ga-members-sheet').hidden=false;
+  toast(keys.length+' گیفت از دستهٔ «'+curGroup+'» تیک خورد — ذخیره را بزن');
+}
+function gaGroupToDistribute(){
+  var keys=gaGroupKeys();if(!keys.length){toast('دسته‌ای انتخاب نشده');return;}
+  /* textareaٔ توزیعِ دستی را با کدهای همین دسته پر کن تا یک‌جا برای چند گیرنده برود. */
+  gaTab('distribute');
+  var ta=document.getElementById('ga-d-gifts');if(ta)ta.value=keys.join('\n');
+  var msg=document.getElementById('ga-d-msg');if(msg&&!msg.value)msg.value='پک «'+curGroup+'»';
+  toast(keys.length+' گیفت آمادهٔ توزیع است — نامِ گیرنده‌ها را بنویس و بفرست');
+}
+function renderGrid(){
+  var el=document.getElementById('ga-grid');
+  gridList=CATALOG.filter(function(g){return curCat==='all'||g.category===curCat;});
+  /* دستهٔ بیست‌ودوم: وقتی دستهٔ فنیِ models باز و یک دستهٔ معنایی برگزیده است، فقط گیفت‌های
+     همان گروه دیده می‌شوند و نوارِ اکشنِ کلِ پک بالای گرید می‌آید. */
+  var gb=document.getElementById('ga-grpbar');
+  if(curCat==='models'&&curGroup){
+    gridList=gridList.filter(function(g){return giftGroupOf(g)===curGroup;});
+    if(gb){gb.hidden=false;document.getElementById('ga-grpbar-n').textContent='«'+curGroup+'» · '+fa(gridList.length)+' گیفت';}
+  }else if(gb){gb.hidden=true;}
+  if(!gridList.length){el.innerHTML='<div class="ga-empty">گیفتی نیست</div>';return;}
+  el.innerHTML=gridList.map(function(g,i){
+    var price=g.priceRial>0?money(g.priceRial):'قیمت تنظیم نشده';
+    return '<div class="ga-gc'+(g.active?'':' off')+'" onclick="openGift('+i+')">'+(g.active?'':'<span class="ga-off-badge">غیرفعال</span>')
+      +'<img class="ga-thumb" src="'+esc(g.png)+'" alt="" onerror="this.style.display=\'none\'">'
+      +'<div class="ga-name">'+esc(g.title)+'</div><div class="ga-sub">'+price+'</div><div class="ga-sub">فنی: '+esc(g.categoryTitle||g.category)+'</div></div>';}).join('');
+}
+/* SCRIPT_C3 */
+function openGift(i){
+  var g=gridList[i];if(!g)return;curGift=g;
+  document.getElementById('ga-s-title').textContent=g.title;
+  var meta='دسته: <b>'+esc(g.categoryTitle||g.category)+'</b> · کد '+fa(g.code)+'<br>'
+    +'قیمت: <b>'+(g.priceRial>0?money(g.priceRial):'—')+'</b>'+(g.priceCoins>0?(' · '+fa(g.priceCoins)+' سکه'):'')+'<br>'
+    +'ساخته‌شده: '+fa(g.minted||0)+' · موجودی: '+(g.supply>0?fa(g.supply):'نامحدود');
+  document.getElementById('ga-s-meta').innerHTML=meta;
+  document.getElementById('ga-s-toggle').textContent=g.active?'برداشتن از فروشگاه':'فعال‌کردن در فروشگاه';
+  var hero=document.getElementById('ga-hero');
+  var c=(g.collect&&g.collect.bg&&g.collect.bg.c)?g.collect.bg.c:'';
+  hero.style.background=c?('radial-gradient(circle at 50% 40%,'+c+'55,rgba(20,24,34,.6))'):'';
+  document.getElementById('ga-sheet').hidden=false;
+  playAnim(g.anim||g.tgs);
+}
+function gaCloseSheet(){document.getElementById('ga-sheet').hidden=true;stopAnim();}
+function gaToggleActive(){
+  if(!curGift)return;var want=!curGift.active;
+  api('/api/admin/nft/gift/'+encodeURIComponent(curGift.rowId)+'/active','POST',{active:want}).then(function(d){
+    if(d&&d.success){toast(want?'در فروشگاه فعال شد':'از فروشگاه برداشته شد');gaCloseSheet();loadCatalog();}
+    else toast((d&&d.error)||'خطا');
+  });
+}
+function gaDeleteCurrent(){
+  if(!curGift)return;
+  if(!confirm('حذفِ «'+curGift.title+'»؟ اگر خریدار داشته باشد فقط غیرفعال می‌شود.'))return;
+  api('/api/admin/nft/gift/'+encodeURIComponent(curGift.rowId),'DELETE').then(function(d){
+    if(d&&d.success){toast(d.disabled?'خریدار داشت، فقط غیرفعال شد':'حذف شد');gaCloseSheet();loadCatalog();}
+    else toast((d&&d.error)||'خطا');
+  });
+}
+function gaEditCurrent(){
+  if(!curGift)return;var g=curGift;
+  document.getElementById('ga-f-rowid').value=g.rowId||'';
+  document.getElementById('ga-f-title').value=g.title||'';
+  document.getElementById('ga-f-cat').value=g.category||'original';
+  document.getElementById('ga-f-code').value=g.code?fa(g.code):'';
+  document.getElementById('ga-f-folder').value=g.giftName||'';
+  document.getElementById('ga-f-model').value=g.model||'';
+  document.getElementById('ga-f-rial').value=g.priceRial?fa(g.priceRial):'';
+  document.getElementById('ga-f-coins').value=g.priceCoins?fa(g.priceCoins):'';
+  document.getElementById('ga-f-emoji').value=g.emoji||'';
+  document.getElementById('ga-f-rarity').value=g.rarity||'common';
+  document.getElementById('ga-f-supply').value=g.supply?fa(g.supply):'';
+  document.getElementById('ga-f-active').checked=!!g.active;
+  gaCloseSheet();gaTab('add');
+  window.scrollTo(0,0);
+}
+/* SCRIPT_C4 */
+function fillCatSelects(){
+  var sel=document.getElementById('ga-f-cat');
+  sel.innerHTML=CATS.map(function(c){return '<option value="'+esc(c.key)+'">'+esc(c.title)+'</option>';}).join('');
+}
+function gaFormReset(){
+  ['ga-f-rowid','ga-f-title','ga-f-code','ga-f-folder','ga-f-model','ga-f-rial','ga-f-coins','ga-f-emoji','ga-f-supply']
+    .forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('ga-f-rarity').value='common';
+  document.getElementById('ga-f-active').checked=true;
+}
+function gaSaveGift(){
+  function numId(id){return parseInt(faToEn(document.getElementById(id).value).replace(/[^0-9]/g,''),10)||0;}
+  var body={
+    rowId:document.getElementById('ga-f-rowid').value,
+    title:document.getElementById('ga-f-title').value.trim(),
+    category:document.getElementById('ga-f-cat').value,
+    code:numId('ga-f-code'),
+    giftName:document.getElementById('ga-f-folder').value.trim(),
+    model:document.getElementById('ga-f-model').value.trim(),
+    priceRial:numId('ga-f-rial'),priceCoins:numId('ga-f-coins'),
+    emoji:document.getElementById('ga-f-emoji').value.trim()||'🎁',
+    rarity:document.getElementById('ga-f-rarity').value,
+    supply:numId('ga-f-supply'),
+    active:document.getElementById('ga-f-active').checked
+  };
+  if(!body.title){toast('نام نمایشی لازم است');return;}
+  if(!body.giftName){toast('نام پوشه لازم است');return;}
+  var btn=document.getElementById('ga-f-save');btn.disabled=true;
+  api('/api/admin/nft/gift','POST',body).then(function(d){
+    btn.disabled=false;
+    if(d&&d.success){toast(body.rowId?'ویرایش شد':'گیفت اضافه شد');gaFormReset();gaTab('catalog');loadCatalog();}
+    else toast((d&&d.error)||'خطا');
+  });
+}
+function fillCollectionTech(){
+  var s=document.getElementById('ga-c-tech'); if(!s)return;
+  s.innerHTML='<option value="">کالکشن دستی</option>'+CATS.map(function(c){return '<option value="'+esc(c.key)+'">'+esc(c.title)+' (فنی)</option>';}).join('');
+}
+function collectionForm(c){
+  document.getElementById('ga-c-id').value=c?c.id:'';document.getElementById('ga-c-title').value=c?c.title:'';document.getElementById('ga-c-slug').value=c?c.slug:'';
+  document.getElementById('ga-c-desc').value=c?c.description:'';document.getElementById('ga-c-icon').value=c?(c.icon||'🎁'):'🎁';document.getElementById('ga-c-sort').value=c?c.sortOrder||0:1;
+  document.getElementById('ga-c-accent').value=c?(c.accent||'#7c5cff'):'#7c5cff';document.getElementById('ga-c-tech').value=c?(c.technicalCategory||''):'';document.getElementById('ga-c-published').checked=!!(c&&c.published);
+}
+function gaCollectionReset(){collectionForm(null);}
+function gaSaveCollection(){
+  var b={id:document.getElementById('ga-c-id').value,title:document.getElementById('ga-c-title').value,slug:document.getElementById('ga-c-slug').value,description:document.getElementById('ga-c-desc').value,icon:document.getElementById('ga-c-icon').value,sortOrder:parseInt(faToEn(document.getElementById('ga-c-sort').value),10)||0,accent:document.getElementById('ga-c-accent').value,technicalCategory:document.getElementById('ga-c-tech').value,kind:document.getElementById('ga-c-tech').value?'technical':'manual',published:document.getElementById('ga-c-published').checked};
+  if(!b.title.trim()){toast('نام کالکشن لازم است');return;} api('/api/giftadmin/collection','POST',b).then(function(d){if(d&&d.success){COLLECTIONS=d.collections||[];collectionForm(null);renderCollections();toast('کالکشن ذخیره شد');}else toast((d&&d.error)||'خطا');});
+}
+function renderCollections(){
+  var el=document.getElementById('ga-collections-list'); if(!el)return;
+  if(!COLLECTIONS.length){el.innerHTML='<div class="ga-empty">کالکشنی نیست</div>';return;}
+  el.innerHTML=COLLECTIONS.map(function(c){var n=(c.items||[]).length,on=(c.items||[]).filter(function(g){return g.itemActive&&g.active;}).length;
+    return '<div class="ga-card-r ga-collection-row"><div class="ga-sale"><div class="t"><b>'+esc(c.icon)+' '+esc(c.title)+'</b><small>'+esc(c.description||'')+'<br>'+fa(n)+' عضو · '+fa(on)+' فعال · '+(c.published?'منتشر':'پیش‌نویس')+'</small></div><span class="ga-badge '+(c.published?'paid':'pending')+'">'+(c.kind==='technical'?'فنی':'دستی')+'</span></div><div class="ga-po-btns"><button class="ga-po-pay" onclick="gaCollectionEdit(\''+c.id+'\')">ویرایش</button><button class="ga-po-rej" onclick="gaCollectionPublish(\''+c.id+'\','+(!c.published)+')">'+(c.published?'غیرفعال‌کردن':'انتشار')+'</button><button onclick="gaCollectionItems(\''+c.id+'\')">اعضای دسته</button></div></div>';}).join('');
+}
+function gaCollectionEdit(id){var c=COLLECTIONS.find(function(x){return x.id===id;});if(c)collectionForm(c);}
+function gaCollectionPublish(id,on){api('/api/giftadmin/collection/'+encodeURIComponent(id)+'/publish','POST',{published:on}).then(function(d){if(d&&d.success){toast(on?'منتشر شد':'غیرفعال شد');loadCatalog().then(renderCollections);}else toast((d&&d.error)||'خطا');});}
+var MEMBER_COLLECTION=null, MEMBER_KEYS=[];
+function gaCollectionItems(id){
+  var c=COLLECTIONS.find(function(x){return x.id===id;});if(!c)return; MEMBER_COLLECTION=c; MEMBER_KEYS=(c.items||[]).map(function(x){return x.key||x.giftKey||x.gift_key;});
+  document.getElementById('ga-members-title').textContent='اعضای «'+c.title+'»';
+  document.getElementById('ga-members-list').innerHTML=TECH_LIBRARY.map(function(g){var on=MEMBER_KEYS.indexOf(g.key)>=0,item=(c.items||[]).find(function(x){return (x.key||x.giftKey||x.gift_key)===g.key;});return '<label class="ga-member-row"><input type="checkbox" data-gift-key="'+esc(g.key)+'" '+(on?'checked':'')+'><img src="'+esc(g.png)+'" onerror="this.style.display=\'none\'"><span><b>'+esc(g.title)+'</b><small>'+esc(g.categoryTitle||g.category)+' · '+money(g.priceRial||0)+'</small></span><input class="ga-member-price" data-price-key="'+esc(g.key)+'" value="'+(item&&item.priceRialOverride!==undefined&&item.priceRialOverride!==null?fa(item.priceRialOverride):'')+'" inputmode="numeric" placeholder="پایه"></label>';}).join('');
+  document.getElementById('ga-members-sheet').hidden=false;
+}
+function gaCloseMembers(){document.getElementById('ga-members-sheet').hidden=true;MEMBER_COLLECTION=null;}
+function gaSaveMembers(){
+  if(!MEMBER_COLLECTION)return;
+  var keys=[],priceBy={},boxes=document.querySelectorAll('#ga-members-list input[data-gift-key]'),prices=document.querySelectorAll('#ga-members-list input[data-price-key]'),i;
+  for(i=0;i<boxes.length;i++)if(boxes[i].checked)keys.push(boxes[i].getAttribute('data-gift-key'));
+  for(i=0;i<prices.length;i++)priceBy[prices[i].getAttribute('data-price-key')]=prices[i].value.trim();
+  var cid=MEMBER_COLLECTION.id,chain=Promise.resolve({success:true});
+  keys.forEach(function(k){var raw=priceBy[k],body={giftKeys:[k],priceRialOverride:raw?parseInt(faToEn(raw).replace(/[^0-9]/g,''),10)||0:null};chain=chain.then(function(last){return last&&last.success===false?last:api('/api/giftadmin/collection/'+encodeURIComponent(cid)+'/items','POST',body);});});
+  chain.then(function(last){if(last&&last.success===false){toast(last.error||'ذخیرهٔ عضو ناموفق بود');return null;}var remove=MEMBER_KEYS.filter(function(k){return keys.indexOf(k)<0;});return remove.length?api('/api/giftadmin/collection/'+encodeURIComponent(cid)+'/items','POST',{remove:remove}):{success:true};}).then(function(last){if(!last)return;if(last.success===false){toast(last.error||'حذف عضو ناموفق بود');return;}toast('اعضای کالکشن ذخیره شد');gaCloseMembers();loadCatalog().then(renderCollections);});
+}
+
+function renderCats2(){
+  var el=document.getElementById('ga-catlist');
+  if(!CATS.length){el.innerHTML='<div class="ga-empty">دسته‌ای نیست</div>';return;}
+  el.innerHTML=CATS.map(function(c){
+    var list=CATALOG.filter(function(g){return g.category===c.key;});
+    var on=list.filter(function(g){return g.active;}).length;
+    var allOn=list.length>0&&on===list.length;
+    return '<div class="ga-catrow"><div class="t">'+esc(c.title)
+      +'<small>'+fa(list.length)+' گیفت · '+fa(on)+' فعال</small></div>'
+      +'<label class="ga-switch"><input type="checkbox" '+(allOn?'checked':'')
+      +' onchange="gaCatActive(\''+c.key+'\',this.checked)"><span></span></label></div>';
+  }).join('');
+}
+function gaCatActive(key,on){
+  api('/api/giftadmin/cat-active','POST',{category:key,active:on}).then(function(d){
+    if(d&&d.success){toast(on?'دسته فعال شد':'دسته غیرفعال شد');loadCatalog().then(renderCats2);}
+    else{toast((d&&d.error)||'خطا');renderCats2();}
+  });
+}
+function fillDistributionSources(){
+  var cs=document.getElementById('ga-d-collection'),ts=document.getElementById('ga-d-tech');if(!cs||!ts)return;
+  cs.innerHTML='<option value="">بدون کالکشن</option>'+COLLECTIONS.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>';}).join('');
+  ts.innerHTML='<option value="">انتخاب دستهٔ فنی</option>'+CATS.map(function(c){return '<option value="'+esc(c.key)+'">'+esc(c.title)+'</option>';}).join('');
+}
+function gaDistMode(){var random=document.getElementById('ga-d-mode').value==='random';document.getElementById('ga-d-gifts-wrap').hidden=random;document.getElementById('ga-d-count-wrap').hidden=!random;}
+function gaDistribute(){
+  var users=document.getElementById('ga-d-users').value.split(/\r?\n|,/).map(function(x){return x.trim().replace(/^@/,'');}).filter(Boolean);
+  var keys=document.getElementById('ga-d-gifts').value.split(/\r?\n|,/).map(function(x){return x.trim();}).filter(Boolean);
+  var body={mode:document.getElementById('ga-d-mode').value,collectionId:document.getElementById('ga-d-collection').value,technicalCategory:document.getElementById('ga-d-tech').value,recipients:users,giftKeys:keys,randomCount:parseInt(faToEn(document.getElementById('ga-d-count').value),10)||1,message:document.getElementById('ga-d-msg').value};
+  if(!users.length){toast('گیرنده‌ها را وارد کنید');return;} api('/api/giftadmin/distribute','POST',body).then(function(d){if(!d||!d.success){toast((d&&d.error)||'خطا');return;}var ok=(d.results||[]).filter(function(x){return x.status==='success';}).length;document.getElementById('ga-distribution-result').innerHTML='<div class="ga-card-r"><b>توزیع انجام شد</b><small>موفق: '+fa(ok)+' از '+fa(d.requested||0)+'</small></div>';toast('توزیع ثبت شد');});
+}
+function loadDistributions(){api('/api/giftadmin/distributions','GET').then(function(d){var rows=(d&&d.distributions)||[];if(rows.length)document.getElementById('ga-distribution-result').innerHTML='<div class="ga-card-r"><b>آخرین توزیع‌ها</b><small>'+rows.slice(0,5).map(function(x){return fa(x.success_count||0)+' موفق از '+fa(x.requested_count||0);}).join(' · ')+'</small></div>';});}
+
+
+function loadPayouts(){
+  var el=document.getElementById('ga-payouts');
+  api('/api/giftadmin/payouts').then(function(d){
+    var list=(d&&d.payouts)||[];
+    if(!list.length){el.innerHTML='<div class="ga-empty">درخواستی نیست</div>';return;}
+    var LB={pending:'در انتظار',paid:'پرداخت شد',rejected:'رد شده'};
+    el.innerHTML=list.map(function(p){
+      var actions=p.status==='pending'?('<div class="ga-po-btns">'
+        +'<button class="ga-po-pay" onclick="gaPay(\''+p.id+'\')">پرداخت شد</button>'
+        +'<button class="ga-po-rej" onclick="gaReject(\''+p.id+'\')">رد کردن</button></div>'):'';
+      return '<div class="ga-card-r"><div class="ga-sale" style="margin:0;border:0;padding:0;background:transparent">'
+        +'<div class="t"><b>'+esc(p.title)+' #'+fa(p.serial)+'</b>'
+        +'<small>فروشنده: @'+esc(p.seller)+' · مبلغ: '+money(p.rial)+'<br>'
+        +'کارت: '+esc(p.card)+' — '+esc(p.holder||'—')+(p.note?('<br>یادداشت: '+esc(p.note)):'')+'</small></div>'
+        +'<span class="ga-badge '+esc(p.status)+'">'+(LB[p.status]||esc(p.status))+'</span></div>'+actions+'</div>';
+    }).join('');
+  });
+}
+function gaPay(id){
+  if(!confirm('تأییدِ واریز؟ گیفت از پروفایلِ فروشنده حذف و به او «پرداخت شد» اعلام می‌شود.'))return;
+  api('/api/giftadmin/payout/'+encodeURIComponent(id)+'/pay','POST').then(function(d){
+    if(d&&d.success){toast('پرداخت ثبت شد');loadPayouts();}else toast((d&&d.error)||'خطا');
+  });
+}
+function gaReject(id){
+  if(!confirm('ردِ این درخواست؟ گیفت به پروفایلِ فروشنده بازمی‌گردد.'))return;
+  api('/api/giftadmin/payout/'+encodeURIComponent(id)+'/reject','POST',{note:''}).then(function(d){
+    if(d&&d.success){toast('درخواست رد شد');loadPayouts();}else toast((d&&d.error)||'خطا');
+  });
+}
+function fillGrantSelect(){
+  var sel=document.getElementById('ga-grant-gift');
+  sel.innerHTML=CATALOG.map(function(g){return '<option value="'+esc(g.key)+'">'+esc(g.title)+' ('+esc(g.categoryTitle||g.category)+')</option>';}).join('');
+}
+function gaGrant(){
+  var user=document.getElementById('ga-grant-user').value.trim().replace(/^@/,'');
+  var key=document.getElementById('ga-grant-gift').value;
+  var msg=document.getElementById('ga-grant-msg').value.trim();
+  if(!user){toast('نام‌کاربری گیرنده را وارد کنید');return;}
+  var btn=document.getElementById('ga-grant-go');btn.disabled=true;
+  api('/api/admin/nft/send','POST',{giftKey:key,toUsername:user,message:msg}).then(function(d){
+    btn.disabled=false;
+    if(d&&d.success){toast('گیفت اهدا شد (سریال #'+fa(d.serial||0)+')');
+      document.getElementById('ga-grant-user').value='';document.getElementById('ga-grant-msg').value='';}
+    else toast((d&&d.error)||'خطا');
+  });
+}
+/* SCRIPT_C6 */
+function gaRemoveGift(){
+  var code=document.getElementById('ga-rm-code').value.trim();
+  var user=document.getElementById('ga-rm-user').value.trim().replace(/^@/,'');
+  var serial=parseInt(faToEn(document.getElementById('ga-rm-serial').value).replace(/[^0-9]/g,''),10)||0;
+  if(!code&&!(user&&serial)){toast('کدِ گیفت یا نام‌کاربری+سریال را وارد کنید');return;}
+  if(!confirm('حذفِ این گیفت از پروفایلِ کاربر؟ این کار برگشت‌ناپذیر است.'))return;
+  var btn=document.getElementById('ga-rm-go');btn.disabled=true;
+  api('/api/giftadmin/user-gift/remove','POST',{code:code,username:user,serial:serial}).then(function(d){
+    btn.disabled=false;
+    if(d&&d.success){toast('حذف شد (#'+fa((d.removed&&d.removed.serial)||0)+')');
+      document.getElementById('ga-rm-code').value='';document.getElementById('ga-rm-user').value='';document.getElementById('ga-rm-serial').value='';}
+    else toast((d&&d.error)||'خطا');
+  });
+}
+function gaBuyers(){
+  if(!curGift)return;var g=curGift;
+  document.getElementById('ga-b-title').textContent='خریدارانِ «'+g.title+'»';
+  document.getElementById('ga-b-list').innerHTML='<div class="ga-empty">در حال بارگذاری…</div>';
+  document.getElementById('ga-bsheet').hidden=false;
+  api('/api/admin/nft/gift/'+encodeURIComponent(g.key)+'/buyers').then(function(d){
+    var el=document.getElementById('ga-b-list'),list=(d&&d.buyers)||[];
+    if(!list.length){el.innerHTML='<div class="ga-empty">هنوز خریداری نیست</div>';return;}
+    el.innerHTML=list.map(function(b){
+      var kind=NFT_KIND_FA[b.kind]||b.kind||'—';
+      var priceTxt=b.rial>0?money(b.rial):(b.coins>0?(fa(b.coins)+' سکه'):'رایگان');
+      var via=b.seller?(' · فروشنده: @'+esc(b.seller)):'';
+      return '<div class="ga-sale"><div class="t"><b>@'+esc(b.owner||b.buyer)+' — #'+fa(b.serial)+'</b>'
+        +'<small>'+esc(kind)+' · '+priceTxt+via+'</small></div></div>';
+    }).join('');
+  });
+}
+function gaCloseBuyers(){document.getElementById('ga-bsheet').hidden=true;}
+function loadStats(){
+  var el=document.getElementById('ga-stats');
+  api('/api/admin/nft/stats').then(function(d){
+    if(!d||!d.success){el.innerHTML='<div class="ga-empty">خطا در دریافت آمار</div>';return;}
+    var h='<div class="ga-stat-grid">'
+      +'<div class="ga-stat"><b>'+fa(d.buyers||0)+'</b><small>خریدارِ فروشگاه</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.storeSales||0)+'</b><small>فروشِ فروشگاه</small></div>'
+      +'<div class="ga-stat"><b>'+money(d.storeRial||0)+'</b><small>درآمدِ ریالی</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.storeCoins||0)+'</b><small>درآمدِ سکه‌ای</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.resales||0)+'</b><small>معاملهٔ بازار</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.giftsOwned||0)+'</b><small>گیفتِ دستِ کاربران</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.owners||0)+'</b><small>دارنده</small></div>'
+      +'<div class="ga-stat"><b>'+fa(d.openListings||0)+'</b><small>آگهیِ بازِ بازار</small></div></div>';
+    if(d.top&&d.top.length){
+      h+='<h3 style="margin:18px 2px 8px;font-size:15px">پرفروش‌ترین‌ها</h3>';
+      h+=d.top.map(function(t){return '<div class="ga-card-r" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;padding:11px 14px">'
+        +'<span style="font-size:22px">'+esc(t.emoji)+'</span><b style="flex:1">'+esc(t.title)+'</b>'
+        +'<span style="color:var(--ga-gold);font-weight:800">'+fa(t.count)+' فروش</span></div>';}).join('');
+    }
+    el.innerHTML=h;
+  });
+}
+/* دستهٔ بیست‌وسوم: پاک‌سازیِ گروهیِ گیفت‌های یک کاربر. نتیجه به‌صورتِ خلاصه و ردیف‌های
+   حذف‌شده/معاف نمایش داده می‌شود تا سازنده بداند چه چیزی حذف شد و چقدر بلک کوین واریز شد. */
+function gaPurgeUser(){
+  var user=document.getElementById('ga-purge-user').value.trim();
+  var exempt=document.getElementById('ga-purge-exempt').value.trim();
+  var out=document.getElementById('ga-purge-result');
+  if(!user){toast('آیدی کاربر یا نام‌کاربری را وارد کنید');return;}
+  if(!confirm('همهٔ گیفت‌های غیرمعافِ این کاربر حذف و ۱۱۰٪ ارزش‌شان به بلک کوین او اضافه شود؟ این کار برگشت‌ناپذیر است.'))return;
+  var btn=document.getElementById('ga-purge-go');btn.disabled=true;
+  api('/api/giftadmin/user-purge','POST',{userId:user,exempt:exempt}).then(function(d){
+    btn.disabled=false;
+    if(!d||!d.success){
+      var msg=(d&&d.error)||'خطا';
+      if(out)out.innerHTML='<div class="ga-empty" style="color:var(--ga-red);padding:18px 0">'+esc(msg)+'</div>';
+      toast(msg);return;
+    }
+    toast('پاک‌سازی انجام شد');
+    var sum=d.summary||{}, del=d.deleted||[], ex=d.exempt||[], u=d.user||{};
+    var h='<div class="ga-purge-sum">'
+      +'<div class="ga-purge-pill"><b>'+fa(sum.deleted||0)+'</b><small>گیفت حذف شد</small></div>'
+      +'<div class="ga-purge-pill"><b>'+fa(sum.exempt||0)+'</b><small>گیفت معاف ماند</small></div>'
+      +'<div class="ga-purge-pill"><b>'+fa(sum.credited||0)+'</b><small>بلک کوین واریز شد (۱۱۰٪)</small></div>'
+      +'<div class="ga-purge-pill"><b>'+fa(u.coins||0)+'</b><small>موجودی جدید @'+esc(u.username||'')+'</small></div>'
+      +'</div>';
+    if(sum.cancelledListings||sum.cancelledPayouts){
+      h+='<div class="ga-help">آگهی‌های بازارِ لغوشده: '+fa(sum.cancelledListings||0)+' · درخواست‌های فروشِ ردشده: '+fa(sum.cancelledPayouts||0)+'</div>';
+    }
+    if(del.length){
+      h+='<div class="ga-purge-sub">حذف‌شده‌ها</div>'+del.map(function(x){
+        return '<div class="ga-purge-row"><span class="nm">'+esc(x.title||'هدیه')+' · #'+fa(x.serial||0)+' · <code>'+esc(x.code||'')+'</code></span>'
+          +'<span class="del">+'+fa(x.credit||0)+' سکه</span></div>';
+      }).join('');
+    }
+    if(ex.length){
+      h+='<div class="ga-purge-sub">معاف‌شده‌ها (حذف نشدند)</div>'+ex.map(function(x){
+        return '<div class="ga-purge-row"><span class="nm">'+esc(x.title||'هدیه')+' · #'+fa(x.serial||0)+' · <code>'+esc(x.code||'')+'</code></span>'
+          +'<span class="keep">معاف: '+esc(x.matched||'')+'</span></div>';
+      }).join('');
+    }
+    if(sum.unmatchedExempt&&sum.unmatchedExempt.length){
+      h+='<div class="ga-help">شناسه‌های معافیتی که در گیفت‌های این کاربر پیدا نشد: '+esc(sum.unmatchedExempt.join('، '))+'</div>';
+    }
+    if(!del.length&&!ex.length){h+='<div class="ga-empty" style="padding:18px 0">این کاربر گیفتِ فروخته‌نشده‌ای ندارد</div>';}
+    if(out)out.innerHTML=h;
+    document.getElementById('ga-purge-exempt').value='';
+  });
+}
+/* دستهٔ بیست‌وسوم: ورود خودکار با نشست فعلیِ حساب سازنده/ارشد در همین مرورگر. اگر کاربر از قبل
+   در برنامه/سایت وارد شده باشد (کوکی bb_token یا توکن)، سرور نقش را می‌سنجد و gtoken صادر می‌کند؛
+   در غیر این صورت فرم شماره/آیدی و رمز سر جای خود می‌ماند. */
+(function gaTrySession(){
+  if(!TOKEN) return;
+  try{ if(sessionStorage.getItem('ga_locked')==='1') return; }catch(e){}
+  fetch('/api/giftadmin/session',{headers:H()}).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.success&&d.gtoken){
+      GTOKEN=d.gtoken;
+      var err=document.getElementById('ga-gate-err'); if(err){ err.hidden=true; err.textContent=''; }
+      document.getElementById('ga-gate').hidden=true;
+      document.getElementById('ga-app').hidden=false;
+      loadCatalog();
+    }
+  }).catch(function(){});
+})();
+/* SCRIPT_END */
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{t as e}from"./confirmationPopup-CxdYrh33.js";import{Mo as t,yi as n}from"./appDialogsManager-CRpJTMse.js";function r(){return e({descriptionLangKey:`Popup.OpenInGoogleMaps`,button:{langKey:`Open`}}).then(()=>!0,()=>!1)}async function i(e){await r()&&t(n(e))}export{i as t};

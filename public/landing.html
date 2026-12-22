@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>بلک بورد | مجموعه بازی‌های آنلاین</title>
+<meta name="description" content="بلک بورد، مجموعه بازی‌های آنلاین چندنفره: شطرنج ۳بعدی، بیلیارد، منچ، دوز، کلمات و جدول، بازی‌های کارتی، تخته نرد و دوئل نقاشی؛ با تورنمنت، لیگ، جدول امتیاز و چت روم. رایگان روی وب و اندروید (مایکت و کافه بازار).">
+<meta name="theme-color" content="#0b0522">
+<link rel="icon" href="/cdn/logo-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Black-Board.ir">
+<meta property="og:title" content="بلک بورد | مجموعه بازی‌های آنلاین">
+<meta property="og:description" content="۸ بازی آنلاین، تورنمنت، لیگ و چت روم — با یک حساب رایگان روی وب و اندروید.">
+<meta property="og:locale" content="fa_IR">
+<meta name="twitter:card" content="summary">
+<meta property="og:image" content="/cdn/logo-blackboard.png">
+<script>
+/* The installed Android app loads the site root inside a WebView, so the root must not
+   become a marketing page for it. The wrapper injects window.AndroidBridge, which is a
+   definite signal in a way the user-agent is not — send those visitors straight to the game
+   before anything paints. */
+/* Item 21: an invite code arriving on the landing page is stashed before anything else can run,
+   because this page has two exits and both of them lose the query string otherwise: the WebView
+   redirect below, and the ordinary /Game links further down. localStorage is the same origin as
+   the game, so parking it here is enough for the web player; the links are rewritten too so a
+   shared link still works with storage disabled. */
+(function () {
+  try {
+    var m = /[?&]ref=([A-Za-z0-9]{1,16})/.exec(window.location.search);
+    if (m) localStorage.setItem('bb_ref', m[1].toUpperCase());
+  } catch (_e) {}
+})();
+(function () {
+  try {
+    document.documentElement.className += ' js';
+    if (window.AndroidBridge) {
+      window.location.replace('/Game' + window.location.search + window.location.hash);
+    }
+  } catch (_e) {}
+})();
+</script>
+<!-- Preloads point at /fonts/ because that is the path production actually serves today
+     (the /chat/public/fonts/ copies answer 404). The @font-face chain below now STARTS on the
+     same /fonts/ URLs, so the preloaded bytes are used directly and no 404 is ever requested. -->
+<link rel="preload" href="/fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/fonts/Vazirmatn-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" as="image" href="/cdn/landing-hero-720.webp" imagesrcset="/cdn/landing-hero-720.webp 720w, /cdn/landing-hero.webp 1110w" imagesizes="(max-width:900px) 82vw, 470px" type="image/webp" fetchpriority="high">
+<style>
+/* Local fonts only — the site's CSP is `font-src 'self' data:` and Google Fonts is not
+   reliably reachable from Iran anyway. Paths mirror style.css, which is what production
+   already serves. Only Regular and Bold files exist, so 600/800/900 are mapped onto Bold
+   with separate @font-face rules rather than a weight range, which old WebViews ignore. */
+@font-face {
+  font-family:'Vazirmatn';
+  src:url('/fonts/Vazirmatn-Regular.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Regular.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Regular.ttf') format('truetype');
+  font-weight:400; font-style:normal; font-display:swap;
+}
+@font-face {
+  font-family:'Vazirmatn';
+  src:url('/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.ttf') format('truetype');
+  font-weight:600; font-style:normal; font-display:swap;
+}
+@font-face {
+  font-family:'Vazirmatn';
+  src:url('/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.ttf') format('truetype');
+  font-weight:700; font-style:normal; font-display:swap;
+}
+@font-face {
+  font-family:'Vazirmatn';
+  src:url('/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.ttf') format('truetype');
+  font-weight:800; font-style:normal; font-display:swap;
+}
+@font-face {
+  font-family:'Vazirmatn';
+  src:url('/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.woff2') format('woff2'),
+      url('/chat/public/fonts/Vazirmatn-Bold.ttf') format('truetype');
+  font-weight:900; font-style:normal; font-display:swap;
+}
+</style>
+<style>
+/* ============================================================
+   Black-Board.ir landing page — v3 "neon arcade"
+   One standalone file on purpose: it must paint before the game's
+   ~2 MB of art loads, so it shares no CSS or JS with the SPA.
+   All depth is CSS 3D — no WebGL, no libraries — and every loop
+   animates transform/opacity only, so it stays smooth on the same
+   low-end Android phones the game targets. Loops in sections that
+   are off-screen are paused (see .off in the script).
+   ============================================================ */
+*, *::before, *::after { box-sizing:border-box; }
+:root {
+  --bg-deep:#0b0522;
+  --bg-mid:#170a3d;
+  --bg-glow:#2a1168;
+  --purple:#7c4dff;
+  --violet:#b388ff;
+  --magenta:#e040fb;
+  --pink:#ff4081;
+  --yellow:#ffd54f;
+  --orange:#ff9100;
+  --green:#00e676;
+  --blue:#00b0ff;
+  --text:#ffffff;
+  --dim:#c9bbec;
+  --mute:#9585bf;
+  --card:rgba(255,255,255,0.06);
+  --card-line:rgba(255,255,255,0.12);
+  --radius:22px;
+  --ease:cubic-bezier(0.2,0.75,0.25,1);
+  --spring:cubic-bezier(0.34,1.4,0.5,1);
+}
+html { scroll-behavior:smooth; }
+body {
+  margin:0; padding:0; min-height:100%;
+  font-family:'Vazirmatn', 'Tahoma', sans-serif;
+  color:var(--text);
+  background:var(--bg-deep);
+  overflow-x:hidden;
+  -webkit-tap-highlight-color:transparent;
+  text-rendering:optimizeLegibility;
+}
+img { max-width:100%; }
+a { color:inherit; }
+::selection { background:rgba(124,77,255,0.55); color:#fff; }
+:focus-visible { outline:2px solid var(--yellow); outline-offset:3px; border-radius:10px; }
+
+/* ===== Backdrop: aurora + chalk grid + twinkling stars (all fixed, painted once) ===== */
+body::before {
+  content:''; position:fixed; inset:0; z-index:-3;
+  background:
+    radial-gradient(1100px 640px at 85% -10%, rgba(124,77,255,0.46), transparent 62%),
+    radial-gradient(900px 560px at 5% 14%, rgba(224,64,251,0.24), transparent 60%),
+    radial-gradient(1000px 700px at 50% 110%, rgba(255,64,129,0.18), transparent 62%),
+    linear-gradient(172deg, var(--bg-mid), var(--bg-deep) 58%);
+}
+body::after {
+  content:''; position:fixed; inset:0; z-index:-2; pointer-events:none; opacity:0.3;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px);
+  background-size:46px 46px, 46px 46px;
+  -webkit-mask-image:radial-gradient(circle at 50% 30%, #000 8%, transparent 72%);
+          mask-image:radial-gradient(circle at 50% 30%, #000 8%, transparent 72%);
+}
+.sky { position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+.sky i { position:absolute; top:0; left:0; width:2px; height:2px; border-radius:50%; background:transparent; }
+.sky .s1 { box-shadow:32.4vw 15.1vh rgba(255,255,255,0.9), 7.2vw 53.6vh rgba(255,213,79,0.9), 58.3vw 91.0vh rgba(214,196,255,0.9), 3.7vw 43.4vh rgba(255,255,255,0.9), 24.1vw 55.1vh rgba(255,255,255,0.9), 82.7vw 12.4vh rgba(214,196,255,0.9), 63.1vw 58.3vh rgba(255,255,255,0.9), 57.7vw 39.7vh rgba(214,196,255,0.9), 4.7vw 85.8vh rgba(255,213,79,0.9), 41.9vw 54.1vh rgba(255,213,79,0.9), 56.0vw 68.2vh rgba(255,255,255,0.9), 58.2vw 63.9vh rgba(255,213,79,0.9), 9.7vw 71.2vh rgba(255,255,255,0.9), 61.9vw 49.6vh rgba(255,170,210,0.9), 77.7vw 46.6vh rgba(255,170,210,0.9), 36.2vw 24.8vh rgba(214,196,255,0.9), 69.9vw 24.4vh rgba(255,213,79,0.9), 52.5vw 87.5vh rgba(255,170,210,0.9), 28.8vw 98.0vh rgba(255,255,255,0.9), 51.2vw 16.5vh rgba(255,213,79,0.9), 15.2vw 48.9vh rgba(255,255,255,0.9), 96.2vw 7.8vh rgba(255,213,79,0.9), 34.0vw 35.0vh rgba(255,170,210,0.9), 58.0vw 45.6vh rgba(255,255,255,0.9), 94.5vw 47.4vh rgba(255,255,255,0.9), 6.1vw 70.1vh rgba(255,170,210,0.9), 28.5vw 38.6vh rgba(255,213,79,0.9), 2.3vw 46.2vh rgba(214,196,255,0.9), 61.1vw 49.4vh rgba(214,196,255,0.9), 76.8vw 12.9vh rgba(214,196,255,0.9), 39.8vw 91.7vh rgba(255,170,210,0.9), 8.1vw 44.9vh rgba(255,213,79,0.9), 88.3vw 81.9vh rgba(255,213,79,0.9), 70.6vw 98.6vh rgba(255,170,210,0.9), 95.8vw 15.1vh rgba(214,196,255,0.9), 15.1vw 65.9vh rgba(255,255,255,0.9), 48.5vw 58.9vh rgba(255,213,79,0.9), 28.2vw 14.6vh rgba(255,213,79,0.9); animation:twinkle 4.2s ease-in-out infinite; }
+.sky .s2 { box-shadow:61.0vw 31.9vh rgba(214,196,255,0.7), 69.0vw 51.5vh rgba(255,255,255,0.7), 45.7vw 87.1vh rgba(255,170,210,0.7), 39.8vw 39.4vh rgba(255,170,210,0.7), 63.4vw 6.2vh rgba(255,255,255,0.7), 98.5vw 44.1vh rgba(255,255,255,0.7), 34.0vw 5.3vh rgba(255,255,255,0.7), 56.7vw 53.7vh rgba(255,213,79,0.7), 61.4vw 7.0vh rgba(214,196,255,0.7), 61.4vw 14.9vh rgba(255,213,79,0.7), 95.5vw 60.2vh rgba(255,170,210,0.7), 12.3vw 84.9vh rgba(255,170,210,0.7), 48.0vw 31.2vh rgba(214,196,255,0.7), 10.2vw 34.3vh rgba(255,213,79,0.7), 47.9vw 69.2vh rgba(255,255,255,0.7), 20.5vw 95.2vh rgba(255,213,79,0.7), 14.7vw 54.3vh rgba(255,255,255,0.7), 75.8vw 29.8vh rgba(255,255,255,0.7), 69.6vw 26.1vh rgba(255,213,79,0.7), 90.8vw 35.6vh rgba(214,196,255,0.7), 53.3vw 77.9vh rgba(255,213,79,0.7), 63.6vw 61.3vh rgba(214,196,255,0.7), 80.6vw 81.8vh rgba(214,196,255,0.7), 20.0vw 49.3vh rgba(255,255,255,0.7), 99.0vw 79.0vh rgba(255,170,210,0.7), 25.9vw 69.3vh rgba(255,213,79,0.7), 44.7vw 93.7vh rgba(255,213,79,0.7), 95.5vw 36.5vh rgba(214,196,255,0.7), 10.2vw 47.0vh rgba(255,213,79,0.7), 20.4vw 62.4vh rgba(255,255,255,0.7); animation:twinkle 6.1s ease-in-out -2s infinite; }
+.sky .s3 { width:3px; height:3px; box-shadow:47.9vw 65.3vh rgba(255,255,255,0.85), 83.5vw 12.0vh rgba(255,170,210,0.85), 78.2vw 75.0vh rgba(255,170,210,0.85), 88.9vw 43.4vh rgba(255,213,79,0.85), 8.7vw 94.6vh rgba(255,170,210,0.85), 46.3vw 74.3vh rgba(255,255,255,0.85), 72.5vw 17.0vh rgba(214,196,255,0.85), 2.8vw 59.1vh rgba(255,170,210,0.85), 80.7vw 14.6vh rgba(255,170,210,0.85), 65.7vw 35.0vh rgba(214,196,255,0.85), 2.1vw 79.9vh rgba(255,255,255,0.85), 52.7vw 93.4vh rgba(255,170,210,0.85); animation:twinkle 7.7s ease-in-out -4s infinite; }
+@keyframes twinkle { 0%,100% { opacity:0.9; } 50% { opacity:0.25; } }
+
+.wrap { width:100%; max-width:1160px; margin:0 auto; padding:0 18px; }
+
+/* ===== Nav ===== */
+.nav {
+  position:sticky; top:0; z-index:60;
+  backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+  background:rgba(11,5,34,0.6);
+  border-bottom:1px solid rgba(255,255,255,0.06);
+  transition:background 0.25s ease, box-shadow 0.25s ease;
+}
+.nav.solid { background:rgba(11,5,34,0.88); box-shadow:0 10px 30px rgba(0,0,0,0.38); }
+.nav-prog {
+  position:absolute; inset-inline:0; bottom:-1px; height:2px; pointer-events:none;
+  background:linear-gradient(270deg, var(--yellow), var(--pink), var(--purple));
+  transform-origin:100% 50%; transform:scaleX(0);
+}
+.nav-in { display:flex; align-items:center; gap:14px; height:64px; }
+.brand { display:flex; align-items:center; gap:9px; font-weight:900; font-size:17px; text-decoration:none; color:var(--text); }
+.brand img {
+  width:36px; height:36px; object-fit:cover; border-radius:11px;
+  box-shadow:0 0 0 1.5px rgba(179,136,255,0.55), 0 0 18px rgba(124,77,255,0.55);
+}
+.brand span i { color:var(--yellow); font-style:normal; text-shadow:0 0 14px rgba(255,213,79,0.5); }
+.nav-links { display:flex; gap:2px; margin-inline-start:auto; }
+.nav-links a {
+  position:relative; padding:8px 13px; border-radius:11px; text-decoration:none;
+  color:var(--dim); font-size:13.5px; font-weight:600;
+  transition:color 0.18s ease, background 0.18s ease;
+}
+.nav-links a::after {
+  content:''; position:absolute; inset-inline:13px; bottom:3px; height:2px; border-radius:2px;
+  background:linear-gradient(90deg, var(--pink), var(--yellow));
+  transform:scaleX(0); transition:transform 0.25s var(--ease);
+}
+.nav-links a:hover { color:#fff; }
+.nav-links a:hover::after, .nav-links a.on::after { transform:scaleX(1); }
+.nav-links a.on { color:#fff; }
+.nav-cta {
+  position:relative; overflow:hidden;
+  padding:9px 17px; border-radius:999px; text-decoration:none;
+  font-size:13.5px; font-weight:800; color:#1a1005; white-space:nowrap;
+  background:linear-gradient(135deg, #ffe082, var(--yellow) 35%, var(--orange));
+  box-shadow:0 0 0 1px rgba(255,236,170,0.6) inset, 0 6px 20px rgba(255,145,0,0.4);
+  transition:transform 0.18s var(--ease), box-shadow 0.18s ease;
+}
+.nav-cta:hover { transform:translateY(-2px); box-shadow:0 0 0 1px rgba(255,236,170,0.7) inset, 0 10px 26px rgba(255,145,0,0.55); }
+.nav-burger {
+  display:none; margin-inline-start:auto; width:42px; height:38px; position:relative;
+  border:1px solid var(--card-line); border-radius:12px;
+  background:rgba(255,255,255,0.05); cursor:pointer; padding:0;
+}
+.nav-burger i {
+  position:absolute; left:11px; right:11px; height:2px; background:#fff; border-radius:2px;
+  transition:transform 0.3s var(--ease), opacity 0.2s ease;
+}
+.nav-burger i:nth-child(1) { top:12px; }
+.nav-burger i:nth-child(2) { top:18px; }
+.nav-burger i:nth-child(3) { top:24px; }
+.nav-burger[aria-expanded="true"] i:nth-child(1) { transform:translateY(6px) rotate(45deg); }
+.nav-burger[aria-expanded="true"] i:nth-child(2) { opacity:0; transform:scaleX(0.2); }
+.nav-burger[aria-expanded="true"] i:nth-child(3) { transform:translateY(-6px) rotate(-45deg); }
+
+/* ===== Buttons: neon pills with a shine sweep ===== */
+.btn-row { display:flex; flex-wrap:wrap; gap:11px; }
+.btn {
+  position:relative; overflow:hidden; isolation:isolate;
+  display:inline-flex; align-items:center; gap:10px;
+  padding:13px 22px; border-radius:999px; text-decoration:none;
+  font-size:14.5px; font-weight:800; border:1px solid transparent;
+  transition:transform 0.2s var(--ease), box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.btn svg, .btn img { width:20px; height:20px; object-fit:contain; flex:0 0 auto; }
+.btn::after {
+  content:''; position:absolute; top:-20%; bottom:-20%; width:46px; left:-70px; z-index:-1;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+  transform:skewX(-20deg) translateX(0); opacity:0;
+}
+.btn:hover::after { animation:sweep 0.85s var(--ease); }
+@keyframes sweep { 0% { opacity:1; transform:skewX(-20deg) translateX(0); } 100% { opacity:1; transform:skewX(-20deg) translateX(520px); } }
+.btn:active { transform:translateY(1px) scale(0.985); }
+.btn-primary {
+  color:#1a1005;
+  background:linear-gradient(135deg, #ffe082, var(--yellow) 35%, var(--orange));
+  box-shadow:0 0 0 1px rgba(255,240,190,0.7) inset, 0 12px 32px rgba(255,145,0,0.42), 0 0 40px rgba(255,213,79,0.18);
+}
+/* The primary call to action glints by itself every few seconds — the only button that does. */
+.btn-primary::after { animation:sweep-idle 4.8s var(--ease) 1.6s infinite; }
+@keyframes sweep-idle { 0%,62% { opacity:0; transform:skewX(-20deg) translateX(0); } 63% { opacity:1; } 86%,100% { opacity:1; transform:skewX(-20deg) translateX(520px); } }
+.btn-primary:hover { transform:translateY(-3px); box-shadow:0 0 0 1px rgba(255,240,190,0.8) inset, 0 18px 40px rgba(255,145,0,0.55), 0 0 56px rgba(255,213,79,0.3); }
+.btn-primary .play {
+  width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+  background:rgba(26,16,5,0.88); color:var(--yellow); flex:0 0 auto;
+}
+.btn-primary .play svg { width:13px; height:13px; transform:scaleX(-1); }
+.btn-ghost {
+  color:#fff;
+  background:linear-gradient(160deg, rgba(37,20,84,0.85), rgba(19,9,50,0.85)) padding-box,
+             linear-gradient(135deg, rgba(179,136,255,0.75), rgba(255,64,129,0.35), rgba(255,255,255,0.12)) border-box;
+}
+@media (min-width:901px) { .btn-row .btn-ghost { padding:12px 16px; font-size:13.5px; } }
+.btn-ghost:hover { transform:translateY(-3px); box-shadow:0 14px 30px rgba(124,77,255,0.35); }
+.btn-ghost small { display:block; font-size:10.5px; font-weight:600; color:var(--mute); margin-top:1px; }
+.btn-ghost .t { display:flex; flex-direction:column; align-items:flex-start; line-height:1.35; }
+.store-dot { width:10px; height:10px; border-radius:50%; flex:0 0 auto; }
+.store-dot.myket { background:#ff8a3d; box-shadow:0 0 12px #ff8a3d; }
+.store-dot.bazaar { background:#3ddc84; box-shadow:0 0 12px #3ddc84; }
+
+/* ===== Hero ===== */
+.hero { position:relative; padding:56px 0 26px; }
+.hero-in { display:grid; grid-template-columns:1.12fr 0.88fr; gap:40px; align-items:center; }
+.eyebrow {
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 14px 6px 8px; border-radius:999px; margin-bottom:18px;
+  font-size:12px; font-weight:700; color:#ffe9a8;
+  background:linear-gradient(90deg, rgba(255,213,79,0.14), rgba(124,77,255,0.14)) padding-box,
+             linear-gradient(#150a38, #150a38) padding-box,
+             linear-gradient(90deg, rgba(255,213,79,0.6), rgba(124,77,255,0.5)) border-box;
+  border:1px solid transparent;
+}
+.eyebrow .new {
+  padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:900; color:#1a1005;
+  background:linear-gradient(135deg, var(--yellow), var(--orange));
+}
+.eyebrow b { color:var(--green); text-shadow:0 0 10px rgba(0,230,118,0.6); }
+h1.hero-title {
+  margin:0 0 16px; font-size:clamp(32px, 5.4vw, 60px); line-height:1.3; font-weight:900;
+  letter-spacing:-0.5px;
+  text-shadow:0 4px 30px rgba(124,77,255,0.35);
+}
+h1.hero-title .w { display:inline-block; }
+h1.hero-title em {
+  position:relative; display:inline-block; font-style:normal;
+  background:linear-gradient(120deg, var(--yellow), var(--pink) 52%, var(--magenta));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:none; padding-bottom:4px;
+}
+/* Chalk underline under «حدس بزن»: revealed by two opposed translations (a wipe), so the
+   stroke appears to be drawn right-to-left without animating anything but transform. */
+.chalk-line {
+  position:absolute; right:-4%; left:-4%; bottom:-10px; height:18px;
+  overflow:hidden; pointer-events:none;
+}
+.chalk-line > span { display:block; height:100%; }
+.chalk-line svg { display:block; width:100%; height:100%; overflow:visible; }
+.js .chalk-line { transform:translateX(102%); animation:wipe-o 1s var(--ease) 0.9s forwards; }
+.js .chalk-line > span { transform:translateX(-102%); animation:wipe-i 1s var(--ease) 0.9s forwards; }
+@keyframes wipe-o { to { transform:translateX(0); } }
+@keyframes wipe-i { to { transform:translateX(0); } }
+.hero-sub { margin:0 0 26px; font-size:15px; line-height:2.05; color:var(--dim); max-width:35em; }
+.hero-note { margin-top:15px; font-size:12px; line-height:1.9; color:var(--mute); }
+.hero-note::before { content:''; display:inline-block; vertical-align:middle; margin-inline-end:7px; width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); }
+
+/* Intro: hero copy rises in once, staggered. */
+.js .intro { opacity:0; transform:translateY(22px); animation:rise 0.8s var(--ease) forwards; }
+.js .intro.d1 { animation-delay:0.05s; } .js .intro.d2 { animation-delay:0.15s; }
+.js .intro.d3 { animation-delay:0.25s; } .js .intro.d4 { animation-delay:0.35s; }
+.js .intro.d5 { animation-delay:0.45s; } .js .intro.d6 { animation-delay:0.55s; }
+@keyframes rise { to { opacity:1; transform:none; } }
+
+/* Stats */
+.stats-row { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:28px; max-width:520px; }
+.stat {
+  position:relative; padding:12px 8px 10px; border-radius:16px; text-align:center;
+  background:linear-gradient(160deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+  border:1px solid rgba(255,255,255,0.1);
+}
+.stat b {
+  display:block; font-size:24px; line-height:1.3; font-weight:900; color:var(--yellow);
+  text-shadow:0 0 18px rgba(255,213,79,0.45);
+}
+.stat span { font-size:11px; color:var(--mute); white-space:nowrap; }
+
+/* ===== Hero 3D scene =====
+   .stage owns the perspective; .scene is the single element the pointer / gyro rotates, so
+   every object parked at a different translateZ moves with its own parallax for free. */
+.stage { position:relative; perspective:1300px; perspective-origin:50% 45%; padding:26px 0 34px; }
+.scene {
+  position:relative; width:min(470px, 82vw); margin:0 auto; aspect-ratio:1/1;
+  transform-style:preserve-3d;
+  --rx:5deg; --ry:-12deg;
+  transform:rotateX(var(--rx)) rotateY(var(--ry));
+  transition:transform 0.7s var(--ease);
+}
+.scene.live { transition:transform 0.12s linear; }
+.scene * { transform-style:preserve-3d; }
+.p3 { position:absolute; }
+.bob { animation:bob 6.5s ease-in-out infinite; }
+@keyframes bob { 0%,100% { transform:translate3d(0,0,0); } 50% { transform:translate3d(0,-14px,0); } }
+
+/* Key art card with a rotating neon rim. */
+.art { inset:0; transform:translateZ(0); }
+.art-frame {
+  position:absolute; inset:0; border-radius:30px; overflow:hidden; padding:2px;
+  transform-style:flat;
+  box-shadow:0 40px 80px rgba(0,0,0,0.6), 0 0 70px rgba(124,77,255,0.45), 0 0 140px rgba(224,64,251,0.18);
+}
+.art-frame * { transform-style:flat; }
+.art-frame::before {
+  content:''; position:absolute; left:50%; top:50%; width:160%; height:160%; margin:-80% 0 0 -80%;
+  background:conic-gradient(from 0deg, var(--purple), var(--pink), var(--yellow), var(--magenta), var(--purple), #3a1d8c, var(--purple));
+  animation:spin 6s linear infinite;
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+.art-img {
+  position:relative; width:100%; height:100%; border-radius:28px; overflow:hidden; background:#140832;
+}
+.art-img img { display:block; width:100%; height:100%; object-fit:cover; }
+.art-img::after {
+  content:''; position:absolute; top:-10%; bottom:-10%; left:-40%; width:30%;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+  transform:skewX(-18deg) translateX(0); animation:art-shine 7s ease-in-out 2s infinite;
+}
+@keyframes art-shine { 0%,70% { transform:skewX(-18deg) translateX(0); opacity:0; } 72% { opacity:1; } 100% { transform:skewX(-18deg) translateX(700%); opacity:1; } }
+.floor {
+  left:8%; right:8%; bottom:-46px; height:70px; border-radius:50%;
+  background:radial-gradient(closest-side, rgba(179,136,255,0.55), rgba(124,77,255,0.18) 60%, transparent);
+  transform:translateZ(-80px) rotateX(80deg);
+}
+
+/* Floating glass chips (kept from the old phone scene). */
+.chip-card {
+  padding:9px 14px; border-radius:16px; white-space:nowrap;
+  font-size:12.5px; font-weight:800;
+  background:linear-gradient(160deg, rgba(43,22,100,0.92), rgba(20,9,52,0.92));
+  border:1px solid rgba(255,255,255,0.16);
+  box-shadow:0 18px 36px rgba(0,0,0,0.45), 0 0 0 1px rgba(124,77,255,0.25);
+}
+.chip-card small { display:block; font-size:9.5px; font-weight:600; color:var(--mute); }
+.fc-1 { top:9%; right:-7%; transform:translateZ(110px); color:var(--green); }
+.fc-2 { top:62%; left:-10%; transform:translateZ(70px); color:var(--yellow); }
+.fc-3 { top:34%; left:-9%; transform:translateZ(130px); color:#7fd8ff; }
+.fc-1 .bob { animation-delay:-1.4s; } .fc-2 .bob { animation-delay:-3.1s; } .fc-3 .bob { animation-delay:-4.6s; }
+
+/* --- CSS 3D dice --- */
+.dice { --s:50px; width:var(--s); height:var(--s); }
+.cube { position:relative; width:100%; height:100%; animation:tumble 14s linear infinite; }
+@keyframes tumble { from { transform:rotateX(-20deg) rotateY(0) rotateZ(10deg); } to { transform:rotateX(340deg) rotateY(360deg) rotateZ(370deg); } }
+.cube > i {
+  position:absolute; inset:0; border-radius:22%;
+  background-color:rgba(201,170,255,0.92);
+  background-image:var(--pips), linear-gradient(145deg, rgba(255,255,255,0.75), rgba(179,136,255,0.2));
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,0.7), inset 0 0 14px rgba(124,77,255,0.7);
+  backface-visibility:hidden;
+}
+.cube > i:nth-child(1) { transform:translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 50% 50%, #3b1a8a 0 9%, transparent 10%); }
+.cube > i:nth-child(2) { transform:rotateY(180deg) translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 28% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 28% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 28% 50%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 50%, #3b1a8a 0 9%, transparent 10%); }
+.cube > i:nth-child(3) { transform:rotateY(90deg) translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 28% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 72%, #3b1a8a 0 9%, transparent 10%); }
+.cube > i:nth-child(4) { transform:rotateY(-90deg) translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 28% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 28% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 50% 50%, #3b1a8a 0 9%, transparent 10%); }
+.cube > i:nth-child(5) { transform:rotateX(90deg) translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 28% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 50% 50%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 72%, #3b1a8a 0 9%, transparent 10%); }
+.cube > i:nth-child(6) { transform:rotateX(-90deg) translateZ(calc(var(--s) / 2)); --pips:radial-gradient(circle at 28% 28%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 28% 72%, #3b1a8a 0 9%, transparent 10%), radial-gradient(circle at 72% 28%, #3b1a8a 0 9%, transparent 10%); }
+.d-1 { top:-5%; left:4%; transform:translateZ(90px); }
+.d-1 .bob { animation-delay:-2s; }
+
+/* --- Poker chip: a short stack of discs gives it a real edge when it turns --- */
+.pchip { width:62px; height:62px; }
+.pchip .spin { position:relative; width:100%; height:100%; animation:flip 9s linear infinite; }
+@keyframes flip { from { transform:rotateX(62deg) rotateZ(0deg); } to { transform:rotateX(62deg) rotateZ(360deg); } }
+.pchip .spin > i {
+  position:absolute; inset:0; border-radius:50%;
+  background:#6a2fd6;
+  box-shadow:inset 0 0 0 2px rgba(0,0,0,0.25);
+}
+.pchip .spin > i:nth-child(1) { transform:translateZ(0); }
+.pchip .spin > i:nth-child(2) { transform:translateZ(2px); }
+.pchip .spin > i:nth-child(3) { transform:translateZ(4px); }
+.pchip .spin > i:nth-child(4) { transform:translateZ(6px); }
+.pchip .spin > i:nth-child(5) {
+  transform:translateZ(8px);
+  background:
+    radial-gradient(circle, #c9a6ff 0 33%, #4b1fa6 34% 40%, transparent 41%),
+    repeating-conic-gradient(#f3e9ff 0 14deg, #7c4dff 14deg 45deg);
+  box-shadow:inset 0 0 0 4px #7c4dff, inset 0 0 0 5px rgba(255,255,255,0.5), 0 0 22px rgba(179,136,255,0.6);
+}
+.pchip.gold .spin > i { background:#c48a00; }
+.pchip.gold .spin > i:nth-child(5) {
+  background:
+    radial-gradient(circle, #ffe9a8 0 33%, #b37400 34% 40%, transparent 41%),
+    repeating-conic-gradient(#fff6d6 0 14deg, #ffb300 14deg 45deg);
+  box-shadow:inset 0 0 0 4px #ffb300, inset 0 0 0 5px rgba(255,255,255,0.5), 0 0 22px rgba(255,213,79,0.55);
+}
+.c-1 { top:38%; right:-9%; transform:translateZ(60px); }
+.c-1 .bob { animation-delay:-1s; animation-duration:7.5s; }
+.c-2 { bottom:-7%; left:30%; transform:translateZ(40px) scale(0.8); }
+.c-2 .bob { animation-delay:-3.6s; }
+.c-2 .spin { animation-duration:11s; animation-direction:reverse; }
+
+/* --- Chalk stick: a rectangular prism --- */
+.chalk { width:96px; height:16px; }
+.chalk .spin { position:relative; width:100%; height:100%; animation:roll 12s linear infinite; }
+@keyframes roll { from { transform:rotateZ(-28deg) rotateX(0deg); } to { transform:rotateZ(-28deg) rotateX(360deg); } }
+.chalk .spin > i { position:absolute; left:0; width:96px; height:16px; background:linear-gradient(90deg, #ffffff, #efe7ff 70%, #d9ccf5); border-radius:3px; }
+.chalk .spin > i:nth-child(1) { transform:translateZ(8px); }
+.chalk .spin > i:nth-child(2) { transform:rotateX(90deg) translateZ(8px); background:linear-gradient(90deg, #f4efff, #d7c9f6); }
+.chalk .spin > i:nth-child(3) { transform:rotateX(180deg) translateZ(8px); background:linear-gradient(90deg, #e6dcfb, #c7b6ef); }
+.chalk .spin > i:nth-child(4) { transform:rotateX(-90deg) translateZ(8px); background:linear-gradient(90deg, #f7f3ff, #ddd0f8); }
+.chalk .spin > i:nth-child(5), .chalk .spin > i:nth-child(6) { width:16px; background:#fbf8ff; }
+.chalk .spin > i:nth-child(5) { transform:rotateY(90deg) translateZ(8px); left:-8px; }
+.chalk .spin > i:nth-child(6) { transform:rotateY(-90deg) translateZ(8px); left:auto; right:-8px; }
+.k-1 { bottom:6%; left:-14%; transform:translateZ(150px); }
+.k-1 .bob { animation-delay:-2.6s; }
+
+/* --- 8-ball: a lit sphere is just a gradient, and it never needs to turn --- */
+.ball {
+  width:54px; height:54px; border-radius:50%;
+  background:radial-gradient(circle at 34% 30%, #6b5a9e 0 6%, #241a46 30%, #08041a 70%);
+  box-shadow:0 0 0 1px rgba(179,136,255,0.35), 0 14px 30px rgba(0,0,0,0.6), 0 0 34px rgba(124,77,255,0.5);
+}
+.ball span {
+  position:absolute; left:50%; top:46%; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%;
+  background:#f4f0ff; color:#0b0522; font:900 14px/24px Tahoma, sans-serif; text-align:center;
+}
+.b-1 { top:-7%; left:42%; transform:translateZ(100px); }
+.b-1 .bob { animation-delay:-5s; animation-duration:8s; }
+
+/* --- Pawn: one SVG extruded by stacking slices in Z --- */
+.pawn { width:46px; height:66px; }
+.pawn .spin { position:relative; width:100%; height:100%; animation:sway 8s ease-in-out infinite; }
+@keyframes sway { 0%,100% { transform:rotateY(-35deg); } 50% { transform:rotateY(35deg); } }
+.pawn svg { position:absolute; inset:0; width:100%; height:100%; }
+.pawn svg:nth-child(1) { transform:translateZ(-5px); fill:#2a1260; }
+.pawn svg:nth-child(2) { transform:translateZ(-2.5px); fill:#3a1c84; }
+.pawn svg:nth-child(3) { transform:translateZ(0); fill:#4a24a8; }
+.pawn svg:nth-child(4) { transform:translateZ(2.5px); fill:#5b30c4; }
+.pawn svg:nth-child(5) { transform:translateZ(5px); fill:url(#pawnG); filter:drop-shadow(0 0 6px rgba(179,136,255,0.6)); }
+.w-1 { top:10%; left:-14%; transform:translateZ(30px); }
+
+/* Mini phone (the old hero mockup, kept in the scene). */
+.mini { bottom:-9%; right:-2%; width:116px; transform:translateZ(120px) rotateZ(6deg); }
+.mini .bob { animation-delay:-3.3s; animation-duration:7s; }
+
+/* Chalk dust rising from the bottom of the scene. */
+.dust { position:absolute; inset:0; pointer-events:none; transform-style:flat; }
+.dust i {
+  position:absolute; bottom:6%; width:5px; height:5px; border-radius:50%;
+  background:#fff; box-shadow:0 0 8px #d6c4ff; opacity:0;
+  animation:dust 5s ease-out infinite;
+}
+.dust i:nth-child(1) { left:18%; animation-delay:-0.4s; }
+.dust i:nth-child(2) { left:36%; animation-delay:-1.6s; width:3px; height:3px; }
+.dust i:nth-child(3) { left:55%; animation-delay:-2.8s; }
+.dust i:nth-child(4) { left:72%; animation-delay:-3.5s; width:3px; height:3px; }
+.dust i:nth-child(5) { left:86%; animation-delay:-4.4s; }
+.dust i:nth-child(6) { left:46%; animation-delay:-0.9s; width:4px; height:4px; }
+@keyframes dust { 0% { opacity:0; transform:translate3d(0,0,0) scale(0.6); } 15% { opacity:0.9; } 100% { opacity:0; transform:translate3d(-18px,-260px,0) scale(1.2); } }
+
+/* ===== Marquee ===== */
+.marquee {
+  position:relative; overflow:hidden; padding:14px 0; margin:18px 0 0;
+  border-block:1px solid rgba(255,255,255,0.07);
+  background:linear-gradient(90deg, rgba(124,77,255,0.12), rgba(255,64,129,0.1), rgba(124,77,255,0.12));
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+          mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.mq-track { display:flex; width:max-content; animation:mq 38s linear infinite; }
+.mq-set { display:flex; flex:0 0 auto; }
+.mq-set span { padding:0 18px; font-size:15px; font-weight:800; color:rgba(255,255,255,0.86); white-space:nowrap; display:flex; align-items:center; gap:36px; }
+.mq-set span::after { content:'✦'; color:var(--yellow); font-size:12px; text-shadow:0 0 10px rgba(255,213,79,0.8); }
+.mq-set span:nth-child(3n+2) { color:var(--violet); }
+.mq-set span:nth-child(3n) { color:#ff8ab3; }
+@keyframes mq { from { transform:translateX(0); } to { transform:translateX(50%); } }
+
+/* ===== Sections ===== */
+section { padding:64px 0; position:relative; }
+.sec-head { text-align:center; margin-bottom:38px; }
+.sec-tag {
+  display:inline-flex; align-items:center; gap:7px;
+  padding:5px 13px; border-radius:999px; font-size:12px; font-weight:800; color:var(--violet);
+  background:rgba(124,77,255,0.14); border:1px solid rgba(124,77,255,0.4);
+}
+.sec-tag::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--pink); box-shadow:0 0 10px var(--pink); animation:pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.6); opacity:0.5; } }
+.sec-head h2 { margin:14px 0 10px; font-size:clamp(24px, 3.8vw, 38px); line-height:1.45; font-weight:900; }
+.sec-head h2 .hl { background:linear-gradient(120deg, var(--yellow), var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.sec-head p { margin:0 auto; max-width:52ch; font-size:14px; line-height:1.95; color:var(--dim); }
+
+/* ===== Feature cards: gradient rim, pointer spotlight, 3D tilt ===== */
+.grid-3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; }
+.card {
+  position:relative; padding:24px 20px 22px; border-radius:var(--radius);
+  border:1px solid transparent;
+  background:linear-gradient(160deg, #1f1050, #110730) padding-box,
+             linear-gradient(140deg, rgba(179,136,255,0.6), rgba(255,64,129,0.22) 45%, rgba(255,213,79,0.4)) border-box;
+  transform-style:preserve-3d;
+  transition:transform 0.25s var(--ease), box-shadow 0.25s ease;
+}
+.card::after {
+  content:''; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none;
+  box-shadow:0 0 0 1px rgba(255,213,79,0.55), 0 24px 54px rgba(0,0,0,0.45), 0 0 40px rgba(124,77,255,0.35);
+  opacity:0; transition:opacity 0.25s ease;
+}
+.card:hover::after { opacity:1; }
+.card-bg { position:absolute; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; transform-style:flat; }
+.card-bg .spot {
+  position:absolute; left:0; top:0; width:260px; height:260px; margin:-130px 0 0 -130px; border-radius:50%;
+  background:radial-gradient(closest-side, rgba(179,136,255,0.28), transparent);
+  opacity:0; transition:opacity 0.3s ease;
+}
+.card:hover .card-bg .spot { opacity:1; }
+.card-bg::before {
+  content:attr(data-n); position:absolute; top:6px; left:16px;
+  font-size:54px; font-weight:900; color:rgba(255,255,255,0.045); line-height:1;
+}
+.card .ic {
+  position:relative; width:54px; height:54px; border-radius:16px; margin-bottom:15px;
+  display:flex; align-items:center; justify-content:center; font-size:26px;
+  background:linear-gradient(140deg, rgba(124,77,255,0.55), rgba(255,64,129,0.35));
+  border:1px solid rgba(255,255,255,0.2);
+  box-shadow:0 10px 24px rgba(124,77,255,0.35), inset 0 1px 0 rgba(255,255,255,0.3);
+  transform:translateZ(34px);
+}
+.card h3 { position:relative; margin:0 0 8px; font-size:16.5px; font-weight:800; transform:translateZ(22px); }
+.card p { position:relative; margin:0; font-size:13px; line-height:1.95; color:var(--dim); transform:translateZ(10px); }
+
+/* ===== Screens: 3D coverflow (falls back to a swipe rail without JS) ===== */
+.cf { position:relative; }
+.rail {
+  display:flex; gap:16px; overflow-x:auto; padding:26px 4px 30px;
+  scroll-snap-type:x mandatory; scrollbar-width:none;
+}
+.rail::-webkit-scrollbar { display:none; }
+.rail > .slide { flex:0 0 auto; scroll-snap-align:center; }
+.shot-cap { text-align:center; font-size:12px; font-weight:700; color:var(--dim); padding:12px 4px 2px; }
+/* Coverflow mode, switched on by the script once it has wired the controls. */
+.cf.on .rail {
+  position:relative; display:block; overflow:visible; height:476px; padding:0;
+  perspective:1100px; touch-action:pan-y; cursor:grab; user-select:none; -webkit-user-select:none;
+}
+.cf.on .rail > .slide {
+  position:absolute; left:50%; top:10px; width:216px; margin-left:-108px;
+  transition:transform 0.65s var(--ease), opacity 0.65s ease;
+  will-change:transform;
+}
+.cf.on .rail > .slide.snap { transition:none; }
+.cf.on .slide .phone { transition:box-shadow 0.4s ease; }
+.cf.on .slide.act .phone { box-shadow:inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 0 0 3px #07060b, 0 34px 60px rgba(0,0,0,0.6), 0 0 0 1.5px rgba(255,213,79,0.55), 0 0 50px rgba(124,77,255,0.6); }
+.cf.on .slide .shot-cap { opacity:0; transform:translateY(-6px); transition:opacity 0.35s ease, transform 0.35s ease; }
+.cf.on .slide.act .shot-cap { opacity:1; transform:none; color:#fff; }
+.cf-stage { position:relative; overflow:hidden; padding:6px 0; }
+.cf-stage::after {
+  content:''; position:absolute; left:50%; bottom:6px; width:300px; height:40px; margin-left:-150px;
+  background:radial-gradient(closest-side, rgba(124,77,255,0.5), transparent); pointer-events:none;
+}
+.cf-ui { display:none; align-items:center; justify-content:center; gap:16px; margin-top:6px; }
+.cf.on .cf-ui { display:flex; }
+.cf-btn {
+  width:46px; height:46px; border-radius:50%; cursor:pointer; color:#fff;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid transparent;
+  background:linear-gradient(160deg, #24124f, #130833) padding-box,
+             linear-gradient(135deg, rgba(179,136,255,0.8), rgba(255,64,129,0.4)) border-box;
+  transition:transform 0.2s var(--ease), box-shadow 0.2s ease;
+}
+.cf-btn:hover { transform:scale(1.08); box-shadow:0 0 24px rgba(124,77,255,0.55); }
+.cf-btn svg { width:18px; height:18px; }
+.cf-dots { display:flex; gap:7px; }
+.cf-dots button {
+  width:9px; height:9px; padding:0; border:0; border-radius:99px; cursor:pointer;
+  background:rgba(255,255,255,0.25); transition:transform 0.3s var(--ease), background 0.3s ease;
+}
+.cf-dots button.on { background:var(--yellow); transform:scaleX(2.4); box-shadow:0 0 10px rgba(255,213,79,0.6); }
+
+/* ===== Steps ===== */
+.steps { position:relative; display:grid; grid-template-columns:repeat(3,1fr); gap:20px; counter-reset:s; padding-top:22px; }
+.steps-line {
+  position:absolute; top:22px; right:16%; left:16%; height:2px; overflow:hidden; border-radius:2px;
+  background:rgba(255,255,255,0.08);
+}
+.steps-line::before {
+  content:''; position:absolute; top:0; bottom:0; right:0; width:200%;
+  background:repeating-linear-gradient(90deg, var(--yellow) 0 14px, transparent 14px 26px);
+  opacity:0.75; animation:march 2.4s linear infinite;
+}
+@keyframes march { to { transform:translateX(26px); } }
+.step {
+  position:relative; padding:34px 20px 20px; border-radius:var(--radius); text-align:center;
+  z-index:1;
+  background:linear-gradient(160deg, #20114d, #120833);
+  border:1px solid var(--card-line);
+  transition:transform 0.25s var(--ease), border-color 0.25s ease;
+}
+.step:hover { transform:translateY(-5px); border-color:rgba(255,213,79,0.4); }
+.step::before {
+  counter-increment:s; content:counter(s, persian);
+  position:absolute; top:-24px; left:50%; margin-left:-24px;
+  width:48px; height:48px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:20px; font-weight:900; color:#1a1005;
+  background:radial-gradient(circle at 35% 30%, #fff3c4, var(--yellow) 40%, var(--orange));
+  box-shadow:0 0 0 4px rgba(11,5,34,1), 0 0 0 6px rgba(255,213,79,0.4), 0 10px 26px rgba(255,145,0,0.45);
+}
+.step h4 { margin:12px 0 7px; font-size:15.5px; font-weight:800; }
+.step p { margin:0; font-size:12.8px; line-height:1.95; color:var(--dim); }
+
+/* ===== Download ===== */
+.dl-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
+.dl {
+  position:relative; overflow:hidden; isolation:isolate;
+  display:flex; align-items:center; gap:14px; padding:20px 18px;
+  border-radius:var(--radius); text-decoration:none; color:#fff;
+  border:1px solid transparent;
+  background:linear-gradient(160deg, #1f1050, #110730) padding-box,
+             linear-gradient(140deg, rgba(179,136,255,0.55), rgba(255,255,255,0.08)) border-box;
+  transition:transform 0.22s var(--ease), box-shadow 0.22s ease;
+}
+.dl::after {
+  content:''; position:absolute; top:-30%; bottom:-30%; left:-60px; width:40px; z-index:-1;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+  transform:skewX(-20deg); opacity:0;
+}
+.dl:hover::after { animation:sweep 0.9s var(--ease); }
+.dl:hover { transform:translateY(-5px); box-shadow:0 22px 44px rgba(0,0,0,0.45), 0 0 34px rgba(124,77,255,0.35); }
+.dl-ic {
+  width:50px; height:50px; flex:0 0 auto; border-radius:15px;
+  display:flex; align-items:center; justify-content:center; font-size:24px;
+  background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14);
+}
+.dl b { display:block; font-size:15px; font-weight:800; }
+.dl small { font-size:11px; color:var(--mute); }
+.dl .go { margin-inline-start:auto; opacity:0.5; transition:transform 0.22s var(--ease), opacity 0.2s ease; }
+.dl .go svg { width:18px; height:18px; display:block; }
+.dl:hover .go { opacity:1; transform:translateX(-4px); }
+.dl.web {
+  background:linear-gradient(140deg, rgba(255,213,79,0.2), rgba(255,145,0,0.1)) padding-box,
+             linear-gradient(#1b0d42, #1b0d42) padding-box,
+             linear-gradient(140deg, var(--yellow), var(--orange) 50%, rgba(255,213,79,0.3)) border-box;
+  box-shadow:0 0 30px rgba(255,145,0,0.18);
+}
+.dl.web .dl-ic { background:linear-gradient(135deg, var(--yellow), #ff9100); color:#1a1005; border-color:rgba(255,255,255,0.4); }
+.dl.myket .dl-ic { background:linear-gradient(135deg, rgba(255,138,61,0.35), rgba(255,138,61,0.12)); }
+.dl.bazaar .dl-ic { background:linear-gradient(135deg, rgba(61,220,132,0.32), rgba(61,220,132,0.1)); }
+
+/* ===== FAQ ===== */
+.faq { max-width:780px; margin:0 auto; }
+.faq details {
+  border-radius:17px; margin-bottom:11px; overflow:hidden;
+  border:1px solid var(--card-line);
+  background:linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.025));
+  transition:border-color 0.25s ease, background 0.25s ease;
+}
+.faq details[open] { border-color:rgba(124,77,255,0.55); background:linear-gradient(160deg, rgba(124,77,255,0.16), rgba(255,255,255,0.03)); }
+.faq summary {
+  cursor:pointer; padding:16px 18px; font-size:14.5px; font-weight:700; list-style:none;
+  display:flex; align-items:center; gap:12px;
+}
+.faq summary::-webkit-details-marker { display:none; }
+.faq summary::after {
+  content:''; margin-inline-start:auto; flex:0 0 auto; width:26px; height:26px; border-radius:50%;
+  background:
+    linear-gradient(var(--yellow), var(--yellow)) center/11px 2px no-repeat,
+    linear-gradient(var(--yellow), var(--yellow)) center/2px 11px no-repeat,
+    rgba(255,213,79,0.1);
+  border:1px solid rgba(255,213,79,0.35);
+  transition:transform 0.35s var(--ease);
+}
+.faq details[open] summary::after {
+  transform:rotate(135deg);
+}
+.faq .ans { padding:0 18px 17px; }
+.faq .ans p { margin:0; font-size:13.3px; line-height:2.05; color:var(--dim); }
+.faq details[open] .ans { animation:ans-in 0.4s var(--ease); }
+.faq details.closing .ans { opacity:0; transform:translateY(-6px); transition:opacity 0.18s ease, transform 0.18s ease; }
+@keyframes ans-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+
+/* ===== CTA band ===== */
+.cta-band {
+  position:relative; overflow:hidden; isolation:isolate; text-align:center;
+  padding:56px 22px; border-radius:30px;
+  background:linear-gradient(135deg, #2a1172, #1a0a4a 50%, #3a0f55);
+  border:1px solid rgba(255,255,255,0.16);
+  box-shadow:0 30px 70px rgba(0,0,0,0.45), 0 0 80px rgba(124,77,255,0.25);
+}
+.cta-band::before {
+  content:''; position:absolute; left:50%; top:50%; width:900px; height:900px; margin:-450px 0 0 -450px; z-index:-1;
+  background:
+    radial-gradient(closest-side at 30% 32%, rgba(255,64,129,0.4), transparent),
+    radial-gradient(closest-side at 70% 64%, rgba(124,77,255,0.55), transparent),
+    radial-gradient(closest-side at 64% 26%, rgba(255,213,79,0.18), transparent);
+  animation:spin 16s linear infinite;
+}
+.cta-band::after {
+  content:''; position:absolute; inset:0; z-index:-1; opacity:0.35;
+  background-image:linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px);
+  background-size:34px 34px;
+}
+.cta-band h2 { margin:0 0 10px; font-size:clamp(24px,3.8vw,38px); font-weight:900; }
+.cta-band p { margin:0 0 26px; font-size:14px; color:var(--dim); }
+.cta-deco { position:absolute; inset:0; z-index:-1; pointer-events:none; perspective:800px; }
+.cta-deco .p3 { transform-style:preserve-3d; }
+.cta-deco * { transform-style:preserve-3d; }
+.cta-deco .bob { width:100%; height:100%; }
+.cta-deco .dice { --s:38px; top:22px; right:5%; }
+.cta-deco .pchip { width:48px; height:48px; bottom:20px; left:5%; }
+.cta-deco .chalk { top:34px; left:7%; transform:scale(0.75); }
+
+/* ===== Footer ===== */
+footer { padding:36px 0 42px; border-top:1px solid rgba(255,255,255,0.08); margin-top:40px; background:rgba(7,3,22,0.4); }
+.foot-in { display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; }
+.foot-links { display:flex; flex-wrap:wrap; gap:16px; }
+.foot-links a { color:var(--dim); text-decoration:none; font-size:12.5px; transition:color 0.2s ease; }
+.foot-links a:hover { color:#fff; }
+.copy { font-size:11.5px; color:var(--mute); }
+
+/* ===== Scroll reveal ===== */
+.js .rv { opacity:0; transform:translateY(30px) scale(0.98); transition:opacity 0.7s ease, transform 0.7s var(--ease); }
+.js .rv.in { opacity:1; transform:none; }
+.js .card.rv.in, .js .game.rv.in, .js .panel.rv.in { transition:opacity 0.7s ease, transform 0.25s var(--ease), box-shadow 0.25s ease; }
+
+/* Paused while off-screen: no point burning a phone's GPU on loops nobody can see. */
+.off, .off *, .off::before, .off::after, .off *::before, .off *::after { animation-play-state:paused !important; }
+
+/* ============================================================
+   v2 "esports hub" layer: the page now sells a multi-game platform.
+   HUD language = chamfered corners (static clip-path), corner brackets,
+   static scanlines, and light "beams" that only ever translate.
+   ============================================================ */
+:root { --cyan:#00e5ff; --hot:#ff2d75; }
+
+/* Angled buttons: the whole button skews, its content skews back. */
+.btn-primary, .btn-ghost, .nav-cta { border-radius:10px; transform:skewX(-10deg); }
+.btn-primary > *, .btn-ghost > *, .nav-cta > * { transform:skewX(10deg); }
+.nav-cta > span { display:inline-block; }
+.btn-primary:hover, .btn-ghost:hover { transform:skewX(-10deg) translateY(-3px); }
+.nav-cta:hover { transform:skewX(-10deg) translateY(-2px); }
+.btn-primary:active, .btn-ghost:active { transform:skewX(-10deg) translateY(1px) scale(0.985); }
+.btn-primary { font-size:15.5px; padding:14px 26px; letter-spacing:0.2px; }
+.btn-primary .play { border-radius:7px; }
+
+/* Section tag as a HUD plate. */
+.sec-tag {
+  border-radius:0; border:0; padding:6px 18px 6px 16px; color:#fff; letter-spacing:0.3px;
+  clip-path:polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  background:linear-gradient(90deg, rgba(0,229,255,0.28), rgba(124,77,255,0.42) 45%, rgba(255,45,117,0.32));
+}
+.sec-tag i { font-style:normal; font-size:11px; font-weight:900; color:var(--yellow); letter-spacing:1px; padding-inline-end:7px; margin-inline-end:2px; border-inline-end:1px solid rgba(255,255,255,0.3); }
+.sec-tag::before { background:var(--cyan); box-shadow:0 0 10px var(--cyan); }
+
+/* Eyebrow "ONLINE" light. */
+.eyebrow .live {
+  display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:4px;
+  font-size:10px; font-weight:900; letter-spacing:1.5px; color:#04140b;
+  background:linear-gradient(135deg, #69f0ae, var(--green));
+}
+.eyebrow .live i { width:6px; height:6px; border-radius:50%; background:#04140b; animation:blink 1.4s steps(1) infinite; }
+@keyframes blink { 50% { opacity:0.2; } }
+
+/* Glitch: two coloured copies of the word, each showing one band, flicker briefly. */
+.glitch, .glitch-h { position:relative; }
+.glitch::before, .glitch::after, .glitch-h::before, .glitch-h::after {
+  content:attr(data-text); position:absolute; top:0; left:0; right:0; pointer-events:none;
+  background:none; -webkit-text-fill-color:currentColor; opacity:0; text-shadow:none;
+}
+.glitch::before, .glitch-h::before { color:var(--cyan); clip-path:inset(0 0 52% 0); animation:gl-a 7s steps(1) 2.5s infinite; }
+.glitch::after, .glitch-h::after { color:var(--hot); clip-path:inset(54% 0 0 0); animation:gl-b 7s steps(1) 2.5s infinite; }
+.hero-title:hover .glitch::before, .cta-band:hover .glitch-h::before { animation:gl-a 0.9s steps(1) infinite; }
+.hero-title:hover .glitch::after, .cta-band:hover .glitch-h::after { animation:gl-b 0.9s steps(1) infinite; }
+@keyframes gl-a { 0%,86%,100% { opacity:0; transform:none; } 88% { opacity:0.95; transform:translate(-5px,-1px); } 91% { opacity:0.95; transform:translate(4px,1px); } 94% { opacity:0.8; transform:translate(-2px,0); } 96% { opacity:0; } }
+@keyframes gl-b { 0%,87%,100% { opacity:0; transform:none; } 89% { opacity:0.9; transform:translate(5px,1px); } 92% { opacity:0.9; transform:translate(-4px,0); } 95% { opacity:0.7; transform:translate(2px,-1px); } 97% { opacity:0; } }
+.glitch-h { display:inline-block; }
+
+/* Hero HUD frame + scanlines on the key art. */
+.hud-c { position:absolute; width:26px; height:26px; pointer-events:none; opacity:0.7; border:2px solid var(--cyan); filter:none; }
+.hud-c.tl { top:4px; left:4px; border-right:0; border-bottom:0; }
+.hud-c.tr { top:4px; right:4px; border-left:0; border-bottom:0; }
+.hud-c.bl { bottom:4px; left:4px; border-right:0; border-top:0; }
+.hud-c.br { bottom:4px; right:4px; border-left:0; border-top:0; }
+.hud-tag {
+  position:absolute; bottom:6px; left:38px; white-space:nowrap;
+  font-size:10px; font-weight:800; letter-spacing:3px; color:rgba(0,229,255,0.75); direction:ltr;
+}
+.art-img::before {
+  content:''; position:absolute; inset:0; z-index:1; pointer-events:none; opacity:0.5;
+  background:repeating-linear-gradient(0deg, rgba(5,2,20,0.28) 0 1px, transparent 1px 3px);
+}
+
+/* ===== Realistic phone frame (hero mini + gallery) ===== */
+.phone {
+  position:relative; padding:6px; border-radius:30px;
+  background:linear-gradient(150deg, #57536e, #17151f 30%, #0b0a10 62%, #3d3a52);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 0 0 3px #07060b, 0 26px 50px rgba(0,0,0,0.6), 0 0 34px rgba(124,77,255,0.35);
+}
+.phone::before, .phone::after {
+  content:''; position:absolute; right:-2px; width:3px; border-radius:0 3px 3px 0;
+  background:linear-gradient(90deg, #2b2938, #6a6684);
+}
+.phone::before { top:18%; height:13%; }
+.phone::after { top:35%; height:7%; }
+.ph-scr { position:relative; overflow:hidden; border-radius:24px; aspect-ratio:540/1148; background:#2a1168; }
+.ph-scr img { display:block; width:100%; height:100%; object-fit:cover; }
+.ph-scr::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(118deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 32%);
+}
+.ph-cam { position:absolute; z-index:1; top:1.2%; left:50%; width:5.5%; aspect-ratio:1/1; margin-left:-2.75%; border-radius:50%; background:#040308; box-shadow:0 0 0 1.5px rgba(255,255,255,0.1); }
+.mini { width:128px; }
+.mini .phone { border-radius:21px; padding:4px; }
+.mini .phone::before, .mini .phone::after { width:2px; }
+.mini .ph-scr { border-radius:17px; }
+.slide .phone { width:220px; }
+.cf.on .rail { height:520px; }
+.cf.on .rail > .slide { width:220px; margin-left:-110px; }
+
+/* ===== Games grid ===== */
+.games { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; }
+.game {
+  --cut:16px;
+  position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:11px;
+  padding:20px 12px 16px; text-decoration:none; color:#fff;
+  clip-path:polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background:linear-gradient(165deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 42%), linear-gradient(170deg, #1e0f4c, #0e0628);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.11);
+  transform-style:preserve-3d;
+  transition:transform 0.25s var(--ease);
+}
+.game::before {
+  content:''; position:absolute; left:0; right:0; top:0; height:60%; pointer-events:none;
+  background:radial-gradient(70% 80% at 50% 0%, var(--c1), transparent); opacity:0.22; transition:opacity 0.3s ease;
+}
+.game::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:
+    linear-gradient(var(--c1), var(--c1)) top right/22px 2px no-repeat,
+    linear-gradient(var(--c1), var(--c1)) top right/2px 22px no-repeat,
+    linear-gradient(var(--c1), var(--c1)) bottom left/22px 2px no-repeat,
+    linear-gradient(var(--c1), var(--c1)) bottom left/2px 22px no-repeat,
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 4px);
+}
+.game:hover::before { opacity:0.45; }
+.g-beam { position:absolute; top:0; left:var(--cut); right:0; height:2px; overflow:hidden; pointer-events:none; }
+.g-beam::before {
+  content:''; position:absolute; top:0; bottom:0; left:0; width:45%;
+  background:linear-gradient(90deg, transparent, var(--c1), #fff, var(--c1), transparent);
+  transform:translateX(-110%); animation:beam 4s linear infinite;
+}
+.game:nth-child(2) .g-beam::before { animation-delay:-0.5s; } .game:nth-child(3) .g-beam::before { animation-delay:-1s; }
+.game:nth-child(4) .g-beam::before { animation-delay:-1.5s; } .game:nth-child(5) .g-beam::before { animation-delay:-2s; }
+.game:nth-child(6) .g-beam::before { animation-delay:-2.5s; } .game:nth-child(7) .g-beam::before { animation-delay:-3s; }
+.game:nth-child(8) .g-beam::before { animation-delay:-3.5s; }
+@keyframes beam { 0% { transform:translateX(-110%); } 55%,100% { transform:translateX(240%); } }
+.g-ic {
+  position:relative; width:96px; height:96px; border-radius:24px; overflow:hidden; flex:0 0 auto;
+  background:linear-gradient(150deg, var(--c1), var(--c2));
+  box-shadow:0 0 0 2px var(--c1), 0 12px 26px rgba(0,0,0,0.45), 0 0 26px -2px var(--c1);
+  transform:translateZ(34px);
+}
+.g-ic img { display:block; width:100%; height:100%; object-fit:cover; }
+.g-txt { position:relative; transform:translateZ(20px); }
+.g-txt b { display:block; font-size:15.5px; font-weight:800; line-height:1.6; }
+.g-txt small { display:block; direction:ltr; font-size:10.5px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; color:var(--c1); }
+.g-play {
+  position:relative; display:inline-flex; align-items:center; gap:6px;
+  padding:5px 14px; font-size:11.5px; font-weight:800; color:#fff;
+  border:1px solid var(--c1); border-radius:6px; transform:translateZ(14px) skewX(-10deg);
+  background:rgba(0,0,0,0.25); transition:background 0.2s ease, color 0.2s ease;
+}
+.g-play::before { content:''; width:0; height:0; border-style:solid; border-width:4px 6px 4px 0; border-color:transparent currentColor transparent transparent; }
+.game:hover .g-play { background:var(--c1); color:#140a2e; }
+
+/* ===== Tournaments ===== */
+.tour { display:grid; grid-template-columns:1.1fr 0.9fr; gap:44px; align-items:center; }
+.tour .sec-head { text-align:start; margin-bottom:24px; }
+.tour .sec-head p { margin:0; }
+.hud-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.hud-list li {
+  display:flex; gap:14px; align-items:flex-start; padding:15px 16px;
+  clip-path:polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  background:linear-gradient(90deg, rgba(0,229,255,0.1), rgba(124,77,255,0.08) 60%, rgba(255,255,255,0.03));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1), inset -3px 0 0 var(--cyan);
+}
+.hud-list b { display:block; font-size:15px; font-weight:800; margin-bottom:3px; }
+.hud-list p { margin:0; font-size:13px; line-height:1.9; color:var(--dim); }
+.hx {
+  flex:0 0 auto; width:42px; height:42px; display:flex; align-items:center; justify-content:center; font-size:20px;
+  clip-path:polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background:linear-gradient(140deg, rgba(0,229,255,0.45), rgba(124,77,255,0.5));
+}
+.tour-art { position:relative; display:flex; justify-content:center; perspective:1100px; padding:20px 0 40px; }
+.tour-frame {
+  position:relative; width:min(290px, 72vw); padding:3px; border-radius:28px; overflow:hidden;
+  background:linear-gradient(140deg, var(--cyan), var(--purple) 50%, var(--hot));
+  box-shadow:0 40px 70px rgba(0,0,0,0.55), 0 0 60px rgba(0,229,255,0.3);
+  transform:rotateY(-14deg) rotateX(5deg);
+  animation:tour-float 7s ease-in-out infinite;
+}
+@keyframes tour-float { 0%,100% { transform:rotateY(-14deg) rotateX(5deg) translateY(0); } 50% { transform:rotateY(-8deg) rotateX(3deg) translateY(-12px); } }
+.tour-frame img { display:block; width:100%; height:auto; border-radius:25px; }
+.beam { position:absolute; z-index:2; height:3px; width:38%; pointer-events:none;
+  background:linear-gradient(90deg, transparent, #fff, var(--cyan), transparent); }
+.beam.b1 { top:0; left:0; animation:beam 3.6s linear infinite; }
+.beam.b2 { bottom:0; right:0; animation:beam-r 3.6s linear -1.8s infinite; }
+@keyframes beam-r { 0% { transform:translateX(110%); } 55%,100% { transform:translateX(-240%); } }
+.tour-badge {
+  position:absolute; top:10px; right:calc(50% - min(145px, 36vw) - 10px); z-index:3;
+  padding:4px 12px; font-size:11px; font-weight:900; letter-spacing:2px; color:#fff; direction:ltr;
+  background:linear-gradient(135deg, #ff5370, var(--hot)); border-radius:5px; transform:skewX(-10deg);
+  box-shadow:0 0 20px rgba(255,45,117,0.6);
+}
+.tour-badge::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:#fff; margin-right:6px; vertical-align:1px; animation:blink 1.2s steps(1) infinite; }
+.tour-glow { position:absolute; left:50%; bottom:4px; width:260px; height:46px; margin-left:-130px; border-radius:50%;
+  background:radial-gradient(closest-side, rgba(0,229,255,0.45), transparent); pointer-events:none; }
+
+/* ===== Arena panels ===== */
+.arena { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; }
+.panel {
+  position:relative; display:flex; flex-direction:column; overflow:hidden;
+  clip-path:polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  background:linear-gradient(170deg, #1f1050, #0e0628);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);
+  transition:transform 0.3s var(--ease);
+}
+.panel:hover { transform:translateY(-6px); }
+.peek { position:relative; height:250px; overflow:hidden; background:#2a1168; }
+.peek img { display:block; width:100%; height:auto; transform:translateY(-11%); transition:transform 1.4s var(--ease); }
+.panel:hover .peek img { transform:translateY(-22%); }
+.peek::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(0deg, rgba(5,2,20,0.22) 0 1px, transparent 1px 3px), linear-gradient(180deg, transparent 55%, #1c0e49);
+}
+.panel-body { position:relative; padding:16px 18px 20px; }
+.panel-body::before { content:''; position:absolute; top:0; right:18px; left:18px; height:2px; background:linear-gradient(90deg, transparent, var(--cyan), var(--hot), transparent); }
+.panel h3 { margin:6px 0 8px; font-size:17px; font-weight:800; display:flex; align-items:center; gap:8px; }
+.panel p { margin:0 0 12px; font-size:13px; line-height:1.95; color:var(--dim); }
+.tags { display:flex; flex-wrap:wrap; gap:6px; }
+.tags span {
+  padding:3px 10px; font-size:11px; font-weight:700; color:#e8e0ff; border-radius:4px;
+  background:rgba(124,77,255,0.22); box-shadow:inset 0 0 0 1px rgba(179,136,255,0.35);
+}
+
+/* ===== CTA band extras ===== */
+.cta-band .beam.b1 { width:30%; }
+.cta-kicker { font-size:11px; font-weight:900; letter-spacing:4px; color:var(--cyan); direction:ltr; margin-bottom:8px; text-shadow:0 0 12px rgba(0,229,255,0.6); }
+
+@media (max-width:1180px) and (min-width:901px) {
+  .nav-links a { padding:8px 8px; font-size:12.5px; }
+  .nav-cta { padding:9px 13px; font-size:12.5px; }
+}
+
+/* ===== Responsive ===== */
+@media (max-width:900px) {
+  .hero { padding:22px 0 10px; }
+  .hero-in { grid-template-columns:1fr; gap:6px; }
+  .stage { order:-1; padding:28px 0 40px; }
+  .hero-copy { text-align:center; }
+  .hero-sub { margin-inline:auto; }
+  .btn-row { justify-content:center; }
+  .stats-row { margin-inline:auto; }
+  .grid-3, .dl-grid { grid-template-columns:1fr 1fr; }
+  .nav-links {
+    position:absolute; top:70px; inset-inline:12px;
+    flex-direction:column; gap:2px; padding:10px;
+    border-radius:18px; border:1px solid rgba(124,77,255,0.35);
+    background:rgba(14,6,40,0.97);
+    box-shadow:0 24px 50px rgba(0,0,0,0.55), 0 0 40px rgba(124,77,255,0.2);
+    opacity:0; visibility:hidden; transform:translateY(-10px) scale(0.98); transform-origin:50% 0;
+    transition:opacity 0.25s ease, transform 0.3s var(--ease), visibility 0s linear 0.3s;
+  }
+  .nav-links.open { opacity:1; visibility:visible; transform:none; transition:opacity 0.25s ease, transform 0.3s var(--ease), visibility 0s; }
+  .nav-links a { padding:12px 14px; font-size:14.5px; }
+  .nav-links a::after { display:none; }
+  .nav-burger { display:block; }
+  .nav-cta { margin-inline-start:9px; }
+}
+@media (max-width:700px) {
+  .steps { grid-template-columns:1fr; gap:38px; padding-top:26px; }
+  .steps-line { top:0; bottom:0; right:50%; left:auto; width:2px; height:auto; }
+  .steps-line::before { width:auto; height:200%; left:0; right:0; top:auto; bottom:0;
+    background:repeating-linear-gradient(0deg, var(--yellow) 0 14px, transparent 14px 26px); animation-name:march-v; }
+}
+@keyframes march-v { to { transform:translateY(26px); } }
+@media (max-width:600px) {
+  .wrap { padding:0 16px; }
+  .grid-3, .dl-grid { grid-template-columns:1fr; }
+  .stats-row { gap:7px; }
+  .stat { padding:10px 4px 8px; border-radius:14px; }
+  .stat b { font-size:20px; }
+  .stat span { font-size:10px; }
+  .nav-cta { font-size:11.5px; padding:8px 12px; }
+  .brand { font-size:15px; gap:7px; }
+  .brand img { width:30px; height:30px; border-radius:9px; }
+  .nav-in { gap:8px; }
+  section { padding:48px 0; }
+  .btn { padding:12px 18px; }
+  .btn-row .btn-primary { flex:1 1 100%; justify-content:center; }
+  .btn-row .btn-ghost { flex:1 1 0; min-width:0; padding:11px 12px; justify-content:center; font-size:13px; }
+  .scene { width:min(300px, 76vw); }
+  .chip-card { font-size:11px; padding:7px 10px; border-radius:13px; }
+  .chip-card small { font-size:8.5px; }
+  .scene { --ry:-5deg; }
+  .fc-1 { right:-6%; top:7%; transform:translateZ(60px); } .fc-2 { left:-6%; top:60%; transform:translateZ(50px); } .fc-3 { left:-6%; top:28%; transform:translateZ(70px); }
+  .c-1 { right:-6%; top:40%; transform:translateZ(40px); }
+  .b-1 { left:44%; top:-8%; }
+  .dice { --s:38px; }
+  .pchip { width:46px; height:46px; }
+  .ball { width:40px; height:40px; }
+  .ball span { width:18px; height:18px; margin:-9px 0 0 -9px; font-size:11px; line-height:18px; }
+  .w-1, .c-2 { display:none; }
+  .k-1 { left:-4%; bottom:-4%; transform:translateZ(90px) scale(0.72); }
+  .mini { width:92px; right:-3%; bottom:-12%; transform:translateZ(80px) rotateZ(6deg); }
+  .cf.on .rail { height:440px; }
+  .cf.on .rail > .slide { width:196px; margin-left:-98px; }
+  .cta-band { padding:62px 18px 56px; border-radius:24px; }
+  .cta-deco .dice { --s:32px; top:14px; right:14px; }
+  .cta-deco .pchip { width:38px; height:38px; bottom:12px; left:14px; }
+  .cta-deco .chalk { display:none; }
+  .foot-in { flex-direction:column; text-align:center; }
+  .foot-links { justify-content:center; }
+}
+/* v2 responsive */
+@media (max-width:900px) {
+  .games { grid-template-columns:repeat(2, 1fr); gap:12px; }
+  .tour { grid-template-columns:1fr; gap:10px; }
+  .tour .sec-head { text-align:center; }
+  .tour .sec-head p { margin:0 auto; }
+  .tour-art { order:-1; }
+  .arena { grid-template-columns:1fr 1fr; }
+  .arena .panel:last-child { grid-column:1 / -1; }
+}
+@media (max-width:600px) {
+  .game { --cut:12px; padding:16px 8px 14px; gap:9px; }
+  .g-ic { width:78px; height:78px; border-radius:20px; }
+  .g-txt b { font-size:14px; }
+  .g-txt small { font-size:9.5px; letter-spacing:1px; }
+  .g-play { font-size:11px; padding:4px 11px; }
+  .arena { grid-template-columns:1fr; }
+  .peek { height:220px; }
+  .mini { width:98px; }
+  .mini .phone { border-radius:16px; padding:3px; }
+  .mini .ph-scr { border-radius:13px; }
+  .slide .phone { width:192px; }
+  .cf.on .rail { height:460px; }
+  .cf.on .rail > .slide { width:192px; margin-left:-96px; }
+  .hud-tag { font-size:9px; letter-spacing:2px; left:34px; }
+  .eb-x { display:none; }
+  .btn-primary { font-size:15px; }
+}
+/* A scene that never stops moving is a battery cost and a motion-sickness risk. */
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto; }
+  *, *::before, *::after { animation:none !important; transition-duration:0.01ms !important; }
+  .js .rv, .js .intro { opacity:1; transform:none; }
+  .js .chalk-line, .js .chalk-line > span { transform:none; }
+  .sky i { opacity:0.7; }
+  .glitch::before, .glitch::after, .glitch-h::before, .glitch-h::after { opacity:0 !important; }
+  .tour-frame { transform:rotateY(-10deg); }
+}
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i></div>
+
+<!-- ===== NAV ===== -->
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top">
+      <img src="/cdn/logo-icon.png" alt="بلک بورد" width="36" height="36" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'🎮',style:'font-size:26px'}))">
+      <span>بلک <i>بورد</i></span>
+    </a>
+    <button class="nav-burger" id="burger" aria-label="منو" aria-expanded="false" aria-controls="menu"><i></i><i></i><i></i></button>
+    <nav class="nav-links" id="menu">
+      <a href="#games">بازی‌ها</a>
+      <a href="#tournaments">تورنمنت</a>
+      <a href="#arena">لیگ و چت</a>
+      <a href="#features">امکانات</a>
+      <a href="#shots">تصاویر</a>
+      <a href="#download">دریافت</a>
+      <a href="#faq">سوالات</a>
+    </nav>
+    <a class="nav-cta" href="/Game"><span>همین حالا بازی کن</span></a>
+  </div>
+  <span class="nav-prog" id="prog"></span>
+</header>
+
+<!-- ===== HERO ===== -->
+<a id="top"></a>
+<section class="hero anim" id="hero">
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <div class="eyebrow intro d1"><span class="live"><i></i>ONLINE</span> نسخه <b>۲.۶</b> منتشر شد<span class="eb-x"> — ۸ بازی آنلاین در یک برنامه</span></div>
+      <h1 class="hero-title intro d2">
+        <span class="w">بازی کن،</span>
+        <em class="glitch" data-text="رقابت کن">رقابت کن<span class="chalk-line" aria-hidden="true"><span><svg viewBox="0 0 200 18" preserveAspectRatio="none" fill="none"><path d="M196 9 C150 3 112 15 70 8 S18 6 4 11" stroke="#ffd54f" stroke-width="4.5" stroke-linecap="round" opacity="0.95"/><path d="M190 13 C140 9 100 17 50 12" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.55"/></svg></span></span></em>،
+        <span class="w">قهرمان شو</span>
+      </h1>
+      <p class="hero-sub intro d3">
+        بلک بورد یک مرکز بازی آنلاین است: شطرنج ۳بعدی، بیلیارد حرفه‌ای، منچ، دوز،
+        کلمات و جدول، بازی‌های کارتی، تخته نرد و دوئل نقاشی — همه در یک برنامه و با
+        یک حساب. در تورنمنت‌ها شرکت کن، در لیگ‌ها و جدول امتیاز بالا برو و در چت روم‌های
+        عمومی و استانی با بقیه بازیکن‌ها گپ بزن.
+      </p>
+      <div class="btn-row intro d4">
+        <a class="btn btn-primary" href="/Game">
+          <span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+          <span class="lbl">همین حالا بازی کن</span>
+        </a>
+        <a class="btn btn-ghost" href="https://myket.ir/app/ir.BlackBoard" target="_blank" rel="noopener">
+          <span class="store-dot myket"></span>
+          <span class="t">دریافت از مایکت<small>اندروید — رایگان</small></span>
+        </a>
+        <a class="btn btn-ghost" href="https://cafebazaar.ir/app/ir.BlackBoard" target="_blank" rel="noopener">
+          <span class="store-dot bazaar"></span>
+          <span class="t">دریافت از کافه بازار<small>اندروید — رایگان</small></span>
+        </a>
+      </div>
+      <div class="hero-note intro d5">نسخه تحت وب بدون نصب در مرورگر اجرا می‌شود؛ فقط یک نام کاربری و رمز لازم است.</div>
+      <div class="stats-row intro d6">
+        <div class="stat"><b data-to="8">۸</b><span>بازی آنلاین</span></div>
+        <div class="stat"><b data-to="31">۳۱</b><span>چت روم استانی</span></div>
+        <div class="stat"><b data-to="5">۵</b><span>لیگ رقابتی</span></div>
+        <div class="stat"><b data-to="24" data-suf="/۷">۲۴/۷</b><span>بازیکن آنلاین</span></div>
+      </div>
+    </div>
+
+    <!-- 3D scene: key art card + CSS-3D game pieces + the real games screen in a phone -->
+    <div class="stage" id="stage" aria-hidden="true">
+      <span class="hud-c tl"></span><span class="hud-c tr"></span><span class="hud-c bl"></span><span class="hud-c br"></span>
+      <span class="hud-tag">PLAYER 1 · READY</span>
+      <div class="scene" id="scene">
+        <div class="p3 floor"></div>
+        <div class="p3 w-1"><div class="bob"><div class="pawn"><div class="spin">
+          <svg viewBox="0 0 46 66"><defs><linearGradient id="pawnG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9c6ff"/><stop offset="0.5" stop-color="#8f63ff"/><stop offset="1" stop-color="#4a24a8"/></linearGradient></defs><path id="pawnP" d="M23 3a9 9 0 0 1 5.6 16H31v4h-4.2c1.2 8 3.8 14 8.2 19 2.2 2.5 3 4.4 3 6.5V52H8v-3.5c0-2.1.8-4 3-6.5 4.4-5 7-11 8.2-19H15v-4h2.4A9 9 0 0 1 23 3zM5 55h36a3 3 0 0 1 3 3v5H2v-5a3 3 0 0 1 3-3z"/></svg>
+          <svg viewBox="0 0 46 66"><use href="#pawnP"/></svg>
+          <svg viewBox="0 0 46 66"><use href="#pawnP"/></svg>
+          <svg viewBox="0 0 46 66"><use href="#pawnP"/></svg>
+          <svg viewBox="0 0 46 66"><use href="#pawnP"/></svg>
+        </div></div></div></div>
+        <div class="p3 c-2"><div class="bob"><div class="pchip gold"><div class="spin"><i></i><i></i><i></i><i></i><i></i></div></div></div></div>
+
+        <div class="p3 art">
+          <div class="art-frame">
+            <div class="art-img">
+              <img src="/cdn/landing-hero-720.webp"
+                   srcset="/cdn/landing-hero-720.webp 720w, /cdn/landing-hero.webp 1110w"
+                   sizes="(max-width:900px) 82vw, 470px"
+                   width="1110" height="1110" fetchpriority="high" decoding="async"
+                   alt="بلک بورد — تخته، کارت، تاس و مهره‌های بازی"
+                   onerror="this.onerror=null;this.removeAttribute('srcset');this.src='/cdn/logo-icon.png'">
+            </div>
+          </div>
+          <div class="dust"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+
+        <div class="p3 d-1"><div class="bob"><div class="dice"><div class="cube"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div>
+        <div class="p3 c-1"><div class="bob"><div class="pchip"><div class="spin"><i></i><i></i><i></i><i></i><i></i></div></div></div></div>
+        <div class="p3 b-1"><div class="bob"><div class="ball"><span>8</span></div></div></div>
+        <div class="p3 fc-1"><div class="bob chip-card">⚔️ نبرد گروهی<small>تورنمنت</small></div></div>
+        <div class="p3 fc-2"><div class="bob chip-card">🏆 لیگ طلایی<small>جدول امتیاز</small></div></div>
+        <div class="p3 fc-3"><div class="bob chip-card">♟ شطرنج ۳بعدی<small>بازی آنلاین</small></div></div>
+
+        <div class="p3 mini"><div class="bob">
+          <div class="phone">
+            <div class="ph-scr">
+              <img src="/cdn/screen-games.webp" width="540" height="1148" loading="lazy" decoding="async" alt="">
+              <i class="ph-cam"></i>
+            </div>
+          </div>
+        </div></div>
+
+        <div class="p3 k-1"><div class="bob"><div class="chalk"><div class="spin"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="mq-track">
+      <div class="mq-set"><span>شطرنج ۳بعدی</span><span>بیلیارد حرفه‌ای</span><span>منچ ۳بعدی</span><span>بازی دوز</span><span>کلمات و جدول</span><span>بازی‌های کارتی</span><span>تخته نرد</span><span>دوئل نقاشی</span><span>تورنمنت</span><span>لیگ طلایی</span><span>چت روم استانی</span><span>هدیه‌های کلکسیونی</span></div>
+      <div class="mq-set"><span>شطرنج ۳بعدی</span><span>بیلیارد حرفه‌ای</span><span>منچ ۳بعدی</span><span>بازی دوز</span><span>کلمات و جدول</span><span>بازی‌های کارتی</span><span>تخته نرد</span><span>دوئل نقاشی</span><span>تورنمنت</span><span>لیگ طلایی</span><span>چت روم استانی</span><span>هدیه‌های کلکسیونی</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== GAMES ===== -->
+<section id="games" class="anim">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>01</i>بازی‌ها</div>
+      <h2><span class="hl">۸ بازی آنلاین</span>، یک حساب</h2>
+      <p>بازی‌ات را انتخاب کن و با بازیکن‌های واقعی رقابت کن. هر وقت حوصله‌ات از یکی سر رفت، بعدی یک لمس فاصله دارد.</p>
+    </div>
+    <div class="games">
+      <a class="game tilt rv" href="/Game" style="--c1:#3ddc84;--c2:#0f7a43"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-chess.webp" width="200" height="185" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>شطرنج ۳بعدی</b><small>3D Chess</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#ff5370;--c2:#a3123a"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-billiard.webp" width="200" height="181" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>بیلیارد حرفه‌ای</b><small>Ball Pool 8</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#40d4ff;--c2:#0a72a8"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-ludo.webp" width="200" height="170" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>منچ ۳بعدی</b><small>3D Ludo</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#ffa040;--c2:#b4520a"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-xo.webp" width="200" height="200" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>بازی دوز</b><small>Tic-Tac-Toe</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#6f9bff;--c2:#2443b0"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-words.webp" width="200" height="200" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>کلمات و جدول</b><small>Words &amp; Crossword</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#ffd54f;--c2:#b98400"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-cards.webp" width="200" height="188" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>بازی‌های کارتی</b><small>Card Games</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#9be15d;--c2:#3c8a14"><span class="g-beam"></span><span class="g-ic"><img src="/cdn/game-duel.webp" width="200" height="200" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>دوئل نقاشی</b><small>Drawing Duel</small></span><span class="g-play">بازی کن</span></a>
+      <a class="game tilt rv" href="/Game" style="--c1:#c48bff;--c2:#6a2fd6"><span class="g-beam"></span><span class="g-ic wide"><img src="/cdn/game-nard.webp" width="200" height="75" loading="lazy" decoding="async" alt=""></span><span class="g-txt"><b>تخته نرد</b><small>Backgammon</small></span><span class="g-play">بازی کن</span></a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== TOURNAMENTS ===== -->
+<section id="tournaments" class="anim">
+  <div class="wrap tour">
+    <div class="tour-copy">
+      <div class="sec-head rv">
+        <div class="sec-tag"><i>02</i>تورنمنت</div>
+        <h2>وارد <span class="hl">میدان</span> شو</h2>
+        <p>صفحه اول بازی با کارت تورنمنت‌ها شروع می‌شود؛ ورقشان بزن، جایزه و زمان باقی‌مانده را ببین و با یک «شروع» وارد رقابت شو.</p>
+      </div>
+      <ul class="hud-list">
+        <li class="rv"><span class="hx">⚔️</span><div><b>نبرد گروهی و چالش‌های تازه</b><p>کارت‌های «محبوب» و «جدید» نشان می‌دهند کدام رقابت داغ است و کدام تازه باز شده.</p></div></li>
+        <li class="rv"><span class="hx">🎯</span><div><b>جایزه روی کارت</b><p>جایزه هر تورنمنت از همان اول روی کارتش نوشته شده؛ می‌دانی برای چه بازی می‌کنی.</p></div></li>
+        <li class="rv"><span class="hx">⏱</span><div><b>شمارش معکوس تا پایان</b><p>هر تورنمنت زمان پایان مشخص دارد و زمان باقی‌مانده زیر کارت پیداست.</p></div></li>
+      </ul>
+    </div>
+    <div class="tour-art rv" aria-hidden="true">
+      <div class="tour-frame">
+        <span class="beam b1"></span><span class="beam b2"></span>
+        <img src="/cdn/tourney-card.webp" width="400" height="606" loading="lazy" decoding="async" alt="">
+      </div>
+      <span class="tour-badge">LIVE</span>
+      <span class="tour-glow"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ARENA: leaderboard / social / profile ===== -->
+<section id="arena" class="anim">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>03</i>رقابت و اجتماع</div>
+      <h2>بالا برو، <span class="hl">دیده شو</span>، رفیق پیدا کن</h2>
+      <p>بلک بورد فقط بازی نیست؛ جدول امتیاز و لیگ برای رقابت، چت روم برای گپ و پروفایل برای نشان دادن افتخارات.</p>
+    </div>
+    <div class="arena">
+      <article class="panel rv">
+        <div class="peek"><img src="/cdn/screen-leaderboard.webp" width="540" height="1148" loading="lazy" decoding="async" alt="جدول امتیاز بلک بورد"></div>
+        <div class="panel-body">
+          <h3><span>🏆</span> لیگ و جدول امتیاز</h3>
+          <p>سکوی سه نفر اول، پنج لیگ رقابتی و جدول‌های جداگانه برای هر نوع قهرمان.</p>
+          <div class="tags"><span>فعال‌ترین</span><span>بیشترین لیگ</span><span>این فصل</span><span>سرمایه‌دار</span></div>
+        </div>
+      </article>
+      <article class="panel rv">
+        <div class="peek"><img src="/cdn/screen-chats.webp" width="540" height="1148" loading="lazy" decoding="async" alt="گفتگوها در بلک بورد"></div>
+        <div class="panel-body">
+          <h3><span>💬</span> چت روم و گفتگو</h3>
+          <p>گروه عمومی، ۳۱ چت روم استانی، پیام خصوصی، استوری و کانال رسمی بلک بورد.</p>
+          <div class="tags"><span>چت روم عمومی</span><span>۳۱ استان</span><span>پیوی</span><span>استوری</span><span>کانال رسمی</span></div>
+        </div>
+      </article>
+      <article class="panel rv">
+        <div class="peek"><img src="/cdn/screen-profile.webp" width="540" height="1148" loading="lazy" decoding="async" alt="پروفایل بازیکن در بلک بورد"></div>
+        <div class="panel-body">
+          <h3><span>👑</span> پروفایل و کلکسیون</h3>
+          <p>هاله دور آواتار، الماس و سکه، نشان‌ها، دستاوردها و هدیه‌هایی که دوستانت فرستاده‌اند.</p>
+          <div class="tags"><span>هاله VIP</span><span>نشان‌ها</span><span>دستاوردها</span><span>هدیه‌ها</span></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FEATURES ===== -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>04</i>امکانات</div>
+      <h2>هر چیزی که یک <span class="hl">پلتفرم بازی</span> لازم دارد</h2>
+      <p>از میز بازی تا فروشگاه و لیگ — همه‌چیز فارسی، راست‌به‌چپ و ساخته‌شده برای موبایل.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۱"><span class="spot"></span></div>
+        <div class="ic">🎮</div>
+        <h3>۸ بازی چندنفره</h3>
+        <p>شطرنج، بیلیارد، منچ، دوز، کلمات و جدول، بازی‌های کارتی، تخته نرد و نقاشی و حدس با حالت‌های امتیازی، حذفی، دوئل و دوستانه.</p>
+      </div>
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۲"><span class="spot"></span></div>
+        <div class="ic">🏆</div>
+        <h3>تورنمنت، لیگ و فصل</h3>
+        <p>در تورنمنت‌ها رقابت کن و در لیگ‌ها بالا برو: برنزی، نقره‌ای، طلایی و بالاتر. قاب پروفایلت در چت روم رنگ لیگت را می‌گیرد.</p>
+      </div>
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۳"><span class="spot"></span></div>
+        <div class="ic">💬</div>
+        <h3>چت روم عمومی و استانی</h3>
+        <p>چت روم سراسری و ۳۱ چت روم استانی، با پیام خصوصی، پاسخ به پیام، استیکر و ارسال تصویر.</p>
+      </div>
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۴"><span class="spot"></span></div>
+        <div class="ic">🎁</div>
+        <h3>هدیه‌های کلکسیونی</h3>
+        <p>هدیه بخر و برای دوستت بفرست. هر هدیه شماره اختصاصی و لینک مخصوص خودش را دارد و بعداً قابل فروش است.</p>
+      </div>
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۵"><span class="spot"></span></div>
+        <div class="ic">✨</div>
+        <h3>فروشگاه و ظاهر دلخواه</h3>
+        <p>پس‌زمینه برنامه، کاور پروفایل و هاله متحرک دور آواتار — همه با سکه‌های بازی از فروشگاه.</p>
+      </div>
+      <div class="card rv tilt">
+        <div class="card-bg" data-n="۰۶"><span class="spot"></span></div>
+        <div class="ic">🛡</div>
+        <h3>محیط سالم</h3>
+        <p>گزارش پیام و نقاشی، تیم ناظر فعال، بلاک و سکوت — تا بازی برای همه قابل‌تحمل بماند.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SCREENSHOTS ===== -->
+<section id="shots" class="anim">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>05</i>نگاهی به بازی</div>
+      <h2>شش صفحه از <span class="hl">بلک بورد</span></h2>
+      <p>تصاویر واقعی از نسخه اندروید. برای دیدن بقیه، با انگشت بکش یا از دکمه‌های زیر استفاده کن.</p>
+    </div>
+  </div>
+  <div class="cf rv" id="cf">
+    <div class="cf-stage">
+      <div class="rail" id="rail" role="region" aria-roledescription="carousel" aria-label="تصاویر بازی">
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-home.webp" width="540" height="1148" loading="lazy" decoding="async" alt="صفحه اصلی: تورنمنت‌ها و بازی‌های آنلاین"><i class="ph-cam"></i></div></div><div class="shot-cap">خانه و تورنمنت‌ها</div></div>
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-games.webp" width="540" height="1148" loading="lazy" decoding="async" alt="فهرست بازی‌های آنلاین"><i class="ph-cam"></i></div></div><div class="shot-cap">بازی‌های آنلاین</div></div>
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-leaderboard.webp" width="540" height="1148" loading="lazy" decoding="async" alt="جدول امتیاز و سکوی برترین‌ها"><i class="ph-cam"></i></div></div><div class="shot-cap">جدول امتیاز و لیگ</div></div>
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-profile.webp" width="540" height="1148" loading="lazy" decoding="async" alt="پروفایل بازیکن"><i class="ph-cam"></i></div></div><div class="shot-cap">پروفایل، نشان‌ها و هدیه‌ها</div></div>
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-chats.webp" width="540" height="1148" loading="lazy" decoding="async" alt="گفتگوها و چت روم‌ها"><i class="ph-cam"></i></div></div><div class="shot-cap">گفتگوها و چت روم‌های استانی</div></div>
+        <div class="slide"><div class="phone"><div class="ph-scr"><img src="/cdn/screen-groupchat.webp" width="540" height="1148" loading="lazy" decoding="async" alt="گروه عمومی بلک بورد"><i class="ph-cam"></i></div></div><div class="shot-cap">گروه عمومی</div></div>
+      </div>
+    </div>
+    <div class="cf-ui">
+      <button class="cf-btn" id="cfPrev" aria-label="قبلی"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="cf-dots" id="cfDots"></div>
+      <button class="cf-btn" id="cfNext" aria-label="بعدی"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== HOW IT WORKS ===== -->
+<section id="how" class="anim">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>06</i>شروع در سه قدم</div>
+      <h2>کمتر از <span class="hl">یک دقیقه</span> تا اولین بازی</h2>
+      <p>نسخه تحت وب نصب نمی‌خواهد؛ همان مرورگر گوشی کافی است.</p>
+    </div>
+    <div class="steps">
+      <span class="steps-line" aria-hidden="true"></span>
+      <div class="step rv">
+        <h4>ورود به نسخه تحت وب</h4>
+        <p>روی «همین حالا بازی کن» بزن تا بازی مستقیم در مرورگر باز شود. اگر نسخه اندروید را می‌خواهی، از مایکت یا کافه‌بازار بگیر.</p>
+      </div>
+      <div class="step rv">
+        <h4>ثبت‌نام با نام کاربری و رمز</h4>
+        <p>یک نام کاربری و رمز انتخاب کن. نه ایمیل لازم است و نه کد تأیید؛ حساب همان لحظه ساخته می‌شود.</p>
+      </div>
+      <div class="step rv">
+        <h4>بازی‌ات را انتخاب کن</h4>
+        <p>از میان ۸ بازی آنلاین یکی را بزن یا وارد تورنمنت شو. با بازی کردن سکه جمع کن و در لیگ بالا برو.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DOWNLOAD ===== -->
+<section id="download">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>07</i>دریافت بازی</div>
+      <h2>هر جا که <span class="hl">راحت‌تری</span> بازی کن</h2>
+      <p>حسابت روی همه نسخه‌ها یکی است؛ با هر کدام وارد شوی همان سکه‌ها و همان پروفایل را داری.</p>
+    </div>
+    <div class="dl-grid rv">
+      <a class="dl web" href="/Game">
+        <span class="dl-ic">🌐</span>
+        <span><b>نسخه تحت وب</b><small>بدون نصب، همین حالا</small></span>
+        <span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="dl myket" href="https://myket.ir/app/ir.BlackBoard" target="_blank" rel="noopener">
+        <span class="dl-ic">🅼</span>
+        <span><b>مایکت</b><small>نسخه اندروید</small></span>
+        <span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+      <a class="dl bazaar" href="https://cafebazaar.ir/app/ir.BlackBoard" target="_blank" rel="noopener">
+        <span class="dl-ic">🛒</span>
+        <span><b>کافه‌بازار</b><small>نسخه اندروید</small></span>
+        <span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FAQ ===== -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-tag"><i>08</i>سوالات پرتکرار</div>
+      <h2>چیزهایی که <span class="hl">زیاد پرسیده</span> می‌شود</h2>
+    </div>
+    <div class="faq rv">
+      <details open>
+        <summary>بازی رایگان است؟</summary>
+        <div class="ans"><p>بله. بازی‌ها، چت روم‌ها و لیگ‌ها رایگان‌اند. سکه با بازی کردن جمع می‌شود و فقط اگر بخواهی سریع‌تر ظاهر تازه بگیری می‌توانی از فروشگاه خرید کنی.</p></div>
+      </details>
+      <details>
+        <summary>در بلک بورد چه بازی‌هایی هست؟</summary>
+        <div class="ans"><p>شطرنج ۳بعدی، بیلیارد حرفه‌ای، منچ ۳بعدی، بازی دوز، کلمات و جدول، بازی‌های کارتی، تخته نرد و دوئل نقاشی (نقاشی و حدس کلمه). کنارشان تورنمنت‌ها، لیگ‌ها و جدول امتیاز هم هست.</p></div>
+      </details>
+      <details>
+        <summary>برای نسخه تحت وب باید چیزی نصب کنم؟</summary>
+        <div class="ans"><p>نه. کافی است روی «همین حالا بازی کن» بزنی؛ بازی در همان مرورگر گوشی یا کامپیوتر اجرا می‌شود.</p></div>
+      </details>
+      <details>
+        <summary>حسابم بین نسخه وب و اندروید مشترک است؟</summary>
+        <div class="ans"><p>بله. با همان نام کاربری و رمز در هر نسخه‌ای وارد شوی، سکه‌ها، جام‌ها، هدیه‌ها و پروفایلت یکی است.</p></div>
+      </details>
+      <details>
+        <summary>چند نفر می‌توانند با هم بازی کنند؟</summary>
+        <div class="ans"><p>بستگی به بازی و حالتش دارد. مثلاً در نقاشی و حدس، دوئل دو نفره است و حالت‌های امتیازی و حذفی میز چندنفره‌اند؛ در حالت دوستانه هم می‌توانی اتاق خودت را بسازی و لینکش را برای دوستانت بفرستی.</p></div>
+      </details>
+      <details>
+        <summary>اگر کسی توهین کرد یا محتوای نامناسب فرستاد چه کنم؟</summary>
+        <div class="ans"><p>روی پیام یا نقاشی گزارش بزن. گزارش برای تیم ناظر می‌رود و تا بررسی نشدن، نقاشی گزارش‌شده حذف نمی‌شود تا داوری منصفانه باشد. می‌توانی کاربر را هم بلاک کنی.</p></div>
+      </details>
+      <details>
+        <summary>هدیه‌ها به چه کار می‌آیند؟</summary>
+        <div class="ans"><p>هر هدیه یک آیتم کلکسیونی با شماره اختصاصی است که روی پروفایل گیرنده می‌نشیند. می‌توانی پنهانش کنی، لینکش را بفرستی یا بعداً بفروشی و بخشی از سکه‌اش را برگردانی.</p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CTA + FOOTER ===== -->
+<section class="anim" id="cta">
+  <div class="wrap">
+    <div class="cta-band rv">
+      <span class="beam b1"></span><span class="beam b2"></span>
+      <div class="cta-deco" aria-hidden="true">
+        <div class="p3 dice"><div class="bob"><div class="cube"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+        <div class="p3 pchip gold"><div class="bob"><div class="spin"><i></i><i></i><i></i><i></i><i></i></div></div></div>
+        <div class="p3 chalk"><div class="bob"><div class="spin"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+      </div>
+      <div class="cta-kicker">READY · PLAYER ONE</div>
+      <h2 class="glitch-h" data-text="نوبت توست">نوبت توست</h2>
+      <p>۸ بازی، تورنمنت، لیگ و چت روم — همه با یک حساب رایگان.</p>
+      <div class="btn-row" style="justify-content:center">
+        <a class="btn btn-primary" href="/Game"><span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span><span class="lbl">همین حالا بازی کن</span></a>
+        <a class="btn btn-ghost" href="#download"><span class="t">📥 دریافت نسخه اندروید</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-in">
+    <div class="brand">
+      <img src="/cdn/logo-icon.png" alt="بلک بورد" width="30" height="30" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'🎮',style:'font-size:22px'}))">
+      <b>بلک بورد</b>
+    </div>
+    <nav class="foot-links">
+      <a href="#games">بازی‌ها</a>
+      <a href="#tournaments">تورنمنت</a>
+      <a href="#arena">لیگ و چت</a>
+      <a href="#features">امکانات</a>
+      <a href="#download">دریافت</a>
+      <a href="#faq">سوالات</a>
+      <a href="/Game">ورود به بازی</a>
+    </nav>
+    <div class="copy">© ۱۴۰۴ بلک بورد — همه حقوق محفوظ است.</div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var fine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  var hasIO = 'IntersectionObserver' in window;
+  var FA = '۰۱۲۳۴۵۶۷۸۹';
+  function fa(n) { return String(n).replace(/\d/g, function (d) { return FA.charAt(+d); }); }
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+
+  /* ---- Mobile menu ---- */
+  var burger = document.getElementById('burger');
+  var menu = document.getElementById('menu');
+  if (burger && menu) {
+    var setMenu = function (open) {
+      menu.classList.toggle('open', open);
+      burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    burger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      setMenu(!menu.classList.contains('open'));
+    });
+    /* Tapping a link should close the sheet, otherwise it covers the section you jumped to. */
+    menu.addEventListener('click', function (e) {
+      if (e.target.tagName === 'A') setMenu(false);
+    });
+    document.addEventListener('click', function (e) {
+      if (menu.classList.contains('open') && !menu.contains(e.target)) setMenu(false);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
+  }
+
+  /* ---- Scroll reveal ---- */
+  var rv = $$('.rv');
+  if (!hasIO || reduce) {
+    /* Without the observer everything must be visible, or the page reads as empty. */
+    rv.forEach(function (el) { el.classList.add('in'); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, { rootMargin: '0px 0px -60px 0px', threshold: 0.12 });
+    rv.forEach(function (el) {
+      var sibs = [].slice.call(el.parentNode.children).filter(function (n) {
+        return n.className && String(n.className).indexOf('rv') !== -1;
+      });
+      el.style.transitionDelay = (Math.min(Math.max(sibs.indexOf(el), 0), 5) * 80) + 'ms';
+      /* The delay is only for the entrance; hover tilt must answer at once afterwards. */
+      el.addEventListener('transitionend', function clear(ev) {
+        if (ev.propertyName === 'opacity') { el.style.transitionDelay = ''; el.removeEventListener('transitionend', clear); }
+      });
+      io.observe(el);
+    });
+  }
+
+  /* ---- Pause looping animations in sections that are off-screen ---- */
+  if (hasIO) {
+    var pio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { en.target.classList.toggle('off', !en.isIntersecting); });
+    }, { rootMargin: '80px 0px' });
+    $$('.anim').forEach(function (el) { pio.observe(el); });
+  }
+
+  /* ---- Counters (hero stats) ---- */
+  var nums = $$('.stat b[data-to]');
+  if (!reduce && window.requestAnimationFrame) {
+    nums.forEach(function (b, i) {
+      var to = +b.getAttribute('data-to'), suf = b.getAttribute('data-suf') || '';
+      var t0 = null, dur = 1100 + i * 150, delay = 650 + i * 90;
+      b.textContent = fa(0) + suf;
+      setTimeout(function () {
+        requestAnimationFrame(function step(t) {
+          if (t0 === null) t0 = t;
+          var p = Math.min((t - t0) / dur, 1);
+          var e = 1 - Math.pow(1 - p, 3);
+          b.textContent = fa(Math.round(to * e)) + suf;
+          if (p < 1) requestAnimationFrame(step);
+        });
+      }, delay);
+    });
+  }
+
+  /* ---- Hero scene: pointer tilt on desktop, gyro tilt on phones, one rAF per frame ---- */
+  var stage = document.getElementById('stage');
+  var scene = document.getElementById('scene');
+  var hero = document.getElementById('hero');
+  if (stage && scene && !reduce) {
+    var tx = 0, ty = 0, queued = false, heroOn = true;
+    var apply = function () {
+      queued = false;
+      scene.style.setProperty('--ry', ((window.innerWidth < 600 ? -5 : -12) + tx * 22).toFixed(2) + 'deg');
+      scene.style.setProperty('--rx', (5 - ty * 14).toFixed(2) + 'deg');
+    };
+    var queue = function () { if (!queued) { queued = true; requestAnimationFrame(apply); } };
+    if (hasIO && hero) {
+      new IntersectionObserver(function (en) { heroOn = en[0].isIntersecting; }).observe(hero);
+    }
+    if (fine) {
+      hero.addEventListener('pointermove', function (e) {
+        var r = stage.getBoundingClientRect();
+        tx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 0.9)));
+        ty = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 0.9)));
+        scene.classList.add('live');
+        queue();
+      });
+      hero.addEventListener('pointerleave', function () {
+        scene.classList.remove('live'); tx = 0; ty = 0; queue();
+      });
+    } else if ('DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+      /* Android browsers hand out orientation without a prompt; iOS would need a tap-to-allow
+         dialog, which is not worth it for decoration, so iOS simply keeps the resting angle. */
+      var base = null;
+      window.addEventListener('deviceorientation', function (e) {
+        if (!heroOn || e.beta === null) return;
+        if (base === null) base = { b: e.beta, g: e.gamma };
+        tx = Math.max(-1, Math.min(1, (e.gamma - base.g) / 25));
+        ty = Math.max(-1, Math.min(1, (e.beta - base.b) / 25));
+        scene.classList.add('live');
+        queue();
+      }, { passive: true });
+    }
+  }
+
+  /* ---- Feature cards: 3D tilt + spotlight (pointer devices only) ---- */
+  /* Skipped on touch and when the user asked for less motion: a tilt that follows a finger
+     fights the scroll, and there is nothing to hover on a phone anyway. */
+  if (fine && !reduce) {
+    $$('.tilt').forEach(function (card) {
+      var spot = $('.spot', card), q = false, lx = 0, ly = 0, w = 1, h = 1;
+      var paint = function () {
+        q = false;
+        var x = lx / w - 0.5, y = ly / h - 0.5;
+        card.style.transform = 'perspective(760px) rotateY(' + (x * 12).toFixed(2) + 'deg) rotateX(' + (-y * 12).toFixed(2) + 'deg) translateY(-6px)';
+        if (spot) spot.style.transform = 'translate(' + lx.toFixed(0) + 'px,' + ly.toFixed(0) + 'px)';
+      };
+      card.addEventListener('pointerenter', function () { var r = card.getBoundingClientRect(); w = r.width; h = r.height; });
+      card.addEventListener('pointermove', function (e) {
+        var r = card.getBoundingClientRect(); w = r.width; h = r.height;
+        lx = e.clientX - r.left; ly = e.clientY - r.top;
+        if (!q) { q = true; requestAnimationFrame(paint); }
+      });
+      card.addEventListener('pointerleave', function () { card.style.transform = ''; });
+    });
+  }
+
+  /* ---- Screens: 3D coverflow ---- */
+  (function () {
+    var cf = document.getElementById('cf');
+    var rail = document.getElementById('rail');
+    if (!cf || !rail) return;
+    var slides = $$('.slide', rail), n = slides.length, cur = 0, prevOff = [];
+    var dotsBox = document.getElementById('cfDots');
+    var dots = slides.map(function (_s, i) {
+      var b = document.createElement('button');
+      b.setAttribute('aria-label', 'صفحه ' + fa(i + 1));
+      b.addEventListener('click', function () { go(i, true); });
+      dotsBox.appendChild(b);
+      return b;
+    });
+    var layout = function () {
+      var wide = window.innerWidth;
+      var gap = wide < 600 ? Math.min(118, wide * 0.3) : 190;
+      slides.forEach(function (s, i) {
+        var o = i - cur;
+        if (o > n / 2) o -= n;
+        if (o < -n / 2) o += n;
+        var a = Math.abs(o);
+        /* A slide that wraps from one end to the other would sweep across the front; snap it. */
+        if (prevOff[i] !== undefined && Math.abs(prevOff[i] - o) > 1) s.classList.add('snap');
+        else s.classList.remove('snap');
+        prevOff[i] = o;
+        /* RTL: the next screen sits to the left. */
+        var x = -o * gap * (a > 1 ? 0.86 : 1);
+        s.style.transform = 'translateX(' + x.toFixed(1) + 'px) translateZ(' + (-a * 150) + 'px) rotateY(' + (o * 34) + 'deg)';
+        s.style.opacity = a > 2 ? '0' : a === 2 ? '0.45' : a === 1 ? '0.85' : '1';
+        s.style.zIndex = String(10 - a);
+        s.classList.toggle('act', o === 0);
+        s.setAttribute('aria-hidden', o === 0 ? 'false' : 'true');
+      });
+      dots.forEach(function (d, i) { d.classList.toggle('on', i === cur); });
+      if (slides.some(function (s) { return s.classList.contains('snap'); })) {
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          slides.forEach(function (s) { s.classList.remove('snap'); });
+        }); });
+      }
+    };
+    var auto = null, touched = false, visible = false;
+    var go = function (i, byUser) {
+      cur = (i % n + n) % n;
+      layout();
+      if (byUser) { touched = true; stopAuto(); }
+    };
+    var stopAuto = function () { if (auto) { clearInterval(auto); auto = null; } };
+    var startAuto = function () {
+      if (reduce || touched || auto || !visible) return;
+      auto = setInterval(function () { go(cur + 1); }, 3600);
+    };
+    document.getElementById('cfNext').addEventListener('click', function () { go(cur + 1, true); });
+    document.getElementById('cfPrev').addEventListener('click', function () { go(cur - 1, true); });
+    slides.forEach(function (s, i) {
+      s.addEventListener('click', function () { if (i !== cur) go(i, true); });
+    });
+    rail.setAttribute('tabindex', '0');
+    rail.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { go(cur + 1, true); e.preventDefault(); }
+      if (e.key === 'ArrowRight') { go(cur - 1, true); e.preventDefault(); }
+    });
+    /* Swipe: a horizontal drag of 40px flips one screen; vertical drags still scroll the page. */
+    var sx = null, sy = 0;
+    rail.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
+    rail.addEventListener('pointerup', function (e) {
+      if (sx === null) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1), true);
+    });
+    rail.addEventListener('pointercancel', function () { sx = null; });
+    cf.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') stopAuto(); });
+    cf.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') startAuto(); });
+    if (hasIO) {
+      new IntersectionObserver(function (en) {
+        visible = en[0].isIntersecting;
+        if (visible) startAuto(); else stopAuto();
+      }, { threshold: 0.35 }).observe(cf);
+    }
+    var rt = null;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(layout, 120); });
+    cf.classList.add('on');
+    layout();
+  })();
+
+  /* ---- FAQ: smooth close (opening is animated in CSS) ---- */
+  $$('.faq details').forEach(function (d) {
+    var s = $('summary', d);
+    s.addEventListener('click', function (e) {
+      if (!d.open || reduce) return;
+      e.preventDefault();
+      d.classList.add('closing');
+      setTimeout(function () { d.open = false; d.classList.remove('closing'); }, 180);
+    });
+  });
+
+  /* ---- Returning player ---- */
+  /* Someone who already has an account does not need to be pitched the game, so the entry
+     buttons say "continue" for them. Only the label changes: they may well have come here
+     for the download links or the FAQ. */
+  var hasAccount = false;
+  try {
+    hasAccount = /(^|;\s*)bb_token=/.test(document.cookie) || !!localStorage.getItem('bb_bb_token');
+  } catch (_e) {}
+  if (hasAccount) {
+    var cta = document.querySelector('.nav-cta');
+    if (cta) (cta.querySelector('span') || cta).textContent = 'ادامه بازی';
+    [].slice.call(document.querySelectorAll('a[href="/Game"] .lbl')).forEach(function (b) {
+      b.textContent = 'ادامه بازی';
+    });
+  }
+
+
+  /* ---- Item 21: carry the invite code into the game ---- */
+  /* Rewriting the hrefs rather than relying on the stash alone: someone may follow an invite in a
+     private window, or on a browser that refuses storage, and the code is the whole point of the
+     visit. The store links are deliberately left alone - an invite cannot survive an app install
+     either way, which is why the registration form also takes the code by hand. */
+  try {
+    var ref = localStorage.getItem('bb_ref') || '';
+    if (ref) {
+      [].slice.call(document.querySelectorAll('a[href="/Game"]')).forEach(function (a) {
+        a.setAttribute('href', '/Game?ref=' + encodeURIComponent(ref));
+      });
+      var note = document.createElement('div');
+      note.setAttribute('dir', 'rtl');
+      note.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:60;margin:0 auto;' +
+        'max-width:520px;padding:11px 14px;border-radius:16px;font:700 13px/1.7 Vazirmatn,Tahoma,sans-serif;' +
+        'color:#ffe9a8;background:rgba(43,18,92,0.94);border:1px solid rgba(255,213,79,0.45);' +
+        'box-shadow:0 10px 30px rgba(0,0,0,0.45);text-align:center;';
+      note.innerHTML = '🎁 با کد دعوت <b dir="ltr">' + ref +
+        '</b> وارد شده‌اید — پس از ثبت‌نام ۵۰ بلک جم و ۱۵ بلک کوین هدیه می‌گیرید';
+      document.body.appendChild(note);
+      setTimeout(function () { note.style.transition = 'opacity .4s'; note.style.opacity = '0';
+        setTimeout(function () { note.remove(); }, 450); }, 9000);
+    }
+  } catch (_e) {}
+
+  /* ---- Sticky nav shade, scroll progress, active section — one rAF per scroll burst ---- */
+  var nav = document.querySelector('.nav');
+  var prog = document.getElementById('prog');
+  var links = $$('#menu a');
+  var secs = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  var sq = false;
+  var onScroll = function () {
+    sq = false;
+    /* All reads first, then all writes, so the frame never forces a second layout. */
+    var y = window.pageYOffset, H = document.documentElement.scrollHeight - window.innerHeight;
+    var mark = window.innerHeight * 0.35, on = -1;
+    secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= mark) on = i; });
+    if (nav) nav.classList.toggle('solid', y > 24);
+    if (prog) prog.style.transform = 'scaleX(' + (H > 0 ? Math.min(y / H, 1) : 0).toFixed(4) + ')';
+    links.forEach(function (a, i) { a.classList.toggle('on', i === on); });
+  };
+  window.addEventListener('scroll', function () { if (!sq) { sq = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  onScroll();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Secrets — never commit
+.env
+*.env
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Logs
+*.log
+stderr.log
+stdout.log
+
+# OS
+.DS_Store

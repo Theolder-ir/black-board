@@ -1,0 +1,266 @@
+@font-face {
+  font-family: Lalezar;
+  src: url('/fonts/Lalezar-Arabic.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+#chat-app {
+  --game-chrome-bg: linear-gradient(180deg, #2a1a4d, #160e29 55%, #0f0820);
+  --game-chrome-edge: rgba(192,132,252,.5);
+}
+
+/* تمِ حساب همین متغیرها را روی body دارد؛ با عوض شدن آن، قاب فوراً هم‌رنگ می‌شود. */
+body[data-app-theme] #chat-app {
+  --game-chrome-bg: linear-gradient(180deg, var(--glow-top), transparent 55%, rgba(0,0,0,.3)), var(--thm-solid);
+  --game-chrome-edge: var(--thm-line);
+}
+
+#chat-app .page { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+
+.bbn-shell {
+  --bbn-spring: cubic-bezier(.26,.82,.28,1.14);
+  --bbn-icon-spring: cubic-bezier(.26,.82,.28,1.25);
+  --bbn-ring-tint: rgba(168,85,247,.55);
+  --bbn-glow-tint: rgba(168,85,247,.35);
+  --bbn-skin-light: rgba(192,132,252,.6);
+  --bbn-skin-dark: rgba(76,29,149,.55);
+  --bbn-skin-shadow: rgba(168,85,247,.65);
+  --bbn-ripple-tint: rgba(192,132,252,.25);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  width: min(92vw, 420px);
+  height: 74px;
+  margin: 0 auto;
+  z-index: 60;
+  color: #f8fafc;
+  user-select: none;
+  transform: none;
+  opacity: 1;
+  transition: transform .9s var(--bbn-spring), opacity .35s ease-out;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  .bbn-shell {
+    --bbn-spring: linear(0, 0.018, 0.065, 0.133, 0.216, 0.308, 0.403, 0.498, 0.59, 0.676, 0.754, 0.824, 0.884, 0.936, 0.978, 1.013, 1.039, 1.058, 1.072, 1.08, 1.083, 1.083, 1.08, 1.075, 1.069, 1.062, 1.054, 1.046, 1.038, 1.031, 1.024, 1.017, 1.012, 1.007, 1.003, 1, 0.998, 0.996, 0.994, 0.994, 0.993, 0.993, 0.993, 0.993, 1);
+    --bbn-icon-spring: linear(0, 0.026, 0.096, 0.196, 0.316, 0.445, 0.574, 0.698, 0.81, 0.908, 0.99, 1.055, 1.104, 1.137, 1.156, 1.163, 1.16, 1.15, 1.135, 1.116, 1.095, 1.074, 1.053, 1.034, 1.018, 1.004, 0.993, 0.984, 0.979, 0.975, 0.974, 0.974, 0.975, 0.977, 0.98, 0.984, 0.987, 0.991, 0.994, 0.997, 0.999, 1.001, 1.002, 1.003, 1);
+  }
+}
+
+@starting-style {
+  .bbn-shell { transform: translateY(140%) scale(.9); opacity: 0; }
+}
+
+body[data-app-theme] .bbn-shell {
+  --bbn-ring-tint: var(--thm-line);
+  --bbn-glow-tint: var(--glow-bot);
+  --bbn-skin-light: var(--glow-top);
+  --bbn-skin-dark: var(--thm-solid);
+  --bbn-skin-shadow: var(--glow-top);
+  --bbn-ripple-tint: var(--thm-input);
+}
+
+.bbn-rings {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  pointer-events: none;
+  box-shadow: 0 18px 40px rgba(0,0,0,.85);
+}
+
+.bbn-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  direction: rtl;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border: 2px solid var(--game-chrome-edge);
+  border-radius: 22px;
+  background: var(--game-chrome-bg);
+  box-shadow: inset 0 2px 0 rgba(254,240,138,.35), inset 0 -4px 0 rgba(0,0,0,.55);
+  touch-action: manipulation;
+  contain: layout style;
+}
+
+.bbn-dock::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 19px;
+  border: 1px solid rgba(251,191,36,.28);
+  background: radial-gradient(circle at 9px 50%, #fde68a 0 2px, transparent 3px),
+              radial-gradient(circle at calc(100% - 9px) 50%, #fde68a 0 2px, transparent 3px);
+  pointer-events: none;
+}
+
+/* لایه‌های رنگ هر برگه ثابت‌اند تا هنگام حرکتِ نشانگر فقط شفافیت عوض شود. */
+.bbn-th { position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease-out; pointer-events: none; }
+.bbn-th.on { opacity: 1; }
+.bbn-rg {
+  position: absolute;
+  inset: -3px;
+  border-radius: 25px;
+  background: linear-gradient(135deg, var(--tab-color), var(--bbn-ring-tint) 42% 58%, var(--tab-color));
+  box-shadow: 0 0 18px var(--tab-shadow);
+}
+.bbn-sk {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--tab-color);
+  border-radius: 20px;
+  background: radial-gradient(90% 70% at 50% 0%, var(--tab-tint), transparent);
+  box-shadow: 0 0 18px var(--tab-shadow);
+}
+.bbn-gm {
+  position: absolute;
+  top: -6px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border-radius: 3px;
+  background: linear-gradient(135deg, #fff, var(--tab-color) 55%, var(--tab-dark));
+  border: 1.5px solid var(--tab-dark);
+  box-shadow: 0 0 12px var(--tab-color);
+}
+.bbn-gw {
+  position: absolute;
+  bottom: -10px;
+  left: 3px;
+  right: 3px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--tab-light), var(--bbn-glow-tint) 60%, transparent);
+}
+.bbn-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.09), transparent 36%);
+}
+
+.bbn-track {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: 4px;
+  width: calc((100% - 8px) / 5);
+  z-index: 1;
+  pointer-events: none;
+  transform: translateX(calc(var(--bbn-i, 2) * -100%));
+  transition: transform .65s var(--bbn-spring);
+  will-change: transform;
+}
+.bbn-skin {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  transform-origin: 50% 100%;
+  background: radial-gradient(120% 90% at 50% 15%, var(--bbn-skin-light), var(--bbn-skin-dark) 70%);
+  box-shadow: 0 0 22px var(--bbn-skin-shadow), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -6px 12px rgba(0,0,0,.4);
+}
+
+.bbn-slot {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .22s var(--bbn-icon-spring);
+}
+.bbn-slot:active { transform: scale(.9); }
+.bbn-slot:focus-visible { outline: 2px solid #fbbf24; outline-offset: -2px; }
+.bbn-icon {
+  position: relative;
+  isolation: isolate;
+  width: 60px;
+  height: 60px;
+  max-width: 100%;
+  opacity: .8;
+  transform: scale(.84);
+  transition: transform .5s var(--bbn-icon-spring), opacity .25s ease-out;
+}
+.bbn-icon::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -3px;
+  height: 8px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent);
+}
+.bbn-icon::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity .35s ease-out;
+  background: radial-gradient(closest-side, var(--tab-icon-glow), transparent 78%);
+}
+.bbn-slot.active .bbn-icon { opacity: 1; transform: translateY(-5px) scale(1); }
+.bbn-slot.active .bbn-icon::before { opacity: 1; }
+.bbn-slot.active .bbn-icon-in { animation: bbn-float 2.8s ease-in-out .6s infinite; }
+@media (hover: hover) {
+  .bbn-slot:not(.active):hover .bbn-icon { opacity: 1; transform: translateY(-2px) scale(.9); }
+}
+@keyframes bbn-float { 50% { transform: translateY(-2px); } }
+.bbn-icon-in { position: relative; display: block; width: 100%; height: 100%; }
+.bbn-icon-in svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.bbn-icon-in img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.bbn-icon-in svg .bbn-label { font-family: Lalezar, Vazirmatn, sans-serif !important; }
+
+#chat-app .bbn-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  border: 1.5px solid #181026;
+  background: linear-gradient(135deg, #f472b6, #9333ea);
+  box-shadow: 0 2px 8px rgba(0,0,0,.75);
+  color: #fff;
+  font-size: .62rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  animation: bbn-pop 2.4s ease-in-out infinite;
+}
+#chat-app .bbn-badge[hidden], .bbn-fx[hidden] { display: none; }
+@keyframes bbn-pop { 0%,86%,100% { transform: scale(1); } 92% { transform: scale(1.22); } }
+.bbn-ripple {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--tab-press), var(--bbn-ripple-tint) 60%, transparent 70%);
+  animation: bbn-rip .55s ease-out both;
+}
+@keyframes bbn-rip { from { transform: scale(0); } to { transform: scale(1); opacity: 0; } }
+.bbn-fx { position: absolute; top: -240px; left: -80px; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bbn-shell, .bbn-shell * { animation: none !important; transition: none !important; }
+}

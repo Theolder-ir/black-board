@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{r as e}from"./encryptedStorageLayer-B0C5z1JP.js";function t(n,r){return n=e(n),r?n.forEach(e=>e.setAttribute(`disabled`,`true`)):n.forEach(e=>e.removeAttribute(`disabled`)),()=>t(n,!r)}export{t};

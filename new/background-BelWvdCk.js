@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+export{xn as AppBackgroundTab,Cn as WALLPAPER_FILE_TYPES,wn as buildFromWallPapers,Tn as createWallPaperGrid,Sn as default,En as getWallPaperKey}from"./appDialogsManager-B16QPTob.js";

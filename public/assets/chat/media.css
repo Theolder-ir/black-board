@@ -1,0 +1,22 @@
+.msg-photo{margin:0;display:grid;justify-items:start;gap:5px;min-width:0}
+.msg-photo .msg-image{display:block;max-width:min(100%,220px);max-height:240px;object-fit:contain}
+.msg-photo figcaption{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:inherit;color:inherit}
+.msg-photo img[hidden],.chat-history-spinner[hidden]{display:none!important}
+.msg-image-retry{min-height:44px;border:0;border-radius:8px;padding:5px 8px;background:#482680;color:#fff!important;font:inherit;cursor:pointer}
+.msg-image-retry[hidden]{display:none!important}
+#messages-container{overflow-anchor:none}
+.chat-history-spinner{position:absolute;top:6px;left:calc(50% - 10px);z-index:1;width:21px;height:21px;border:2px solid rgba(155,169,181,.37);border-top-color:#83c8ff;border-radius:50%;animation:historySpin .72s linear infinite;pointer-events:none}
+@keyframes historySpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.chat-history-spinner{animation:none}}
+.voice-note-meter[hidden],.voice-note-meter button[hidden]{display:none!important}
+.voice-note-meter{display:flex;align-items:center;gap:10px;min-height:46px;flex:none;margin:3px 9px;padding:4px 9px;border:1px solid #9968ea;border-radius:13px;background:linear-gradient(#46307b,#252050);box-shadow:0 4px 0 #120936,inset 0 1px 0 rgba(255,255,255,.32);color:#fff!important;font-size:.78rem}
+.voice-note-meter time{direction:ltr;font-variant-numeric:tabular-nums;color:#b8f1ff!important}
+.voice-note-label{flex:1;color:#fff!important}
+.voice-note-wave{display:flex;align-items:center;gap:2px;height:21px}
+.voice-note-wave i{width:3px;height:65%;border-radius:3px;background:#78e6ff;animation:voiceNotePulse .75s ease-in-out infinite alternate}
+.voice-note-wave i:nth-child(2n){height:100%;animation-delay:-.3s}
+.voice-note-wave i:nth-child(3n){height:40%;animation-delay:-.6s}
+.voice-note-meter[data-state="sending"] i{animation:none}
+.voice-note-meter button{min-height:40px;border:1px solid #ff89b1;border-radius:9px;background:linear-gradient(#c53d76,#81184c);color:#fff!important;font:inherit;padding:3px 8px;cursor:pointer}
+@keyframes voiceNotePulse{from{transform:scaleY(.4)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.voice-note-wave i{animation:none}}

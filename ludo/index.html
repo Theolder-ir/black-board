@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>منچ آنلاین ۳بعدی بلک بورد | ۲، ۳ و ۴ نفره</title>
+
+  <!-- موتور گرافیکی Three.js — نسخهٔ r128 محلی (CSP پروژه اجازهٔ CDN نمی‌دهد) -->
+  <script src="/ludo/three.min.js"></script>
+  <style>
+    @font-face {
+      font-family: 'Vazirmatn';
+      src: url('/chat/public/fonts/Vazirmatn-Regular.woff2') format('woff2'),
+           url('/chat/public/fonts/Vazirmatn-Regular.ttf') format('truetype');
+      font-weight: 100 900; font-display: swap;
+    }
+    /* آیکون‌های ساده به‌جای FontAwesome (بدون CDN) */
+    .fa-solid { font-style: normal; font-family: var(--font-body); font-weight: 900; }
+    .fa-magnifying-glass-plus::before{content:'🔍+';font-size:11px}
+    .fa-magnifying-glass-minus::before{content:'🔍−';font-size:11px}
+    .fa-compress::before{content:'⤡';font-size:13px}
+    .fa-comment-dots::before{content:'💬';font-size:13px}
+    .fa-video::before{content:'🎥';font-size:13px}
+    .fa-users::before{content:'👥';font-size:13px}
+    .fa-flag::before{content:'🏳️';font-size:12px}
+    /* تخته کمی کوچک‌تر از کادر تا روی گوشی به لبه نچسبد */
+    .board-stage-3d { margin: 6px 6px; }
+    :root {
+      --font-body: 'Vazirmatn', Tahoma, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: var(--font-body);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background:
+        radial-gradient(circle at 50% 10%, rgba(234, 179, 8, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 15% 85%, rgba(225, 29, 72, 0.18) 0%, transparent 50%),
+        radial-gradient(circle at 85% 85%, rgba(124, 58, 237, 0.22) 0%, transparent 50%),
+        linear-gradient(180deg, #090514 0%, #05020a 60%, #020104 100%);
+      color: #ffffff;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .ludo-app-shell {
+      width: 100%;
+      max-width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 4px;
+      padding-top: calc(4px + env(safe-area-inset-top, 0px));
+      padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+      position: relative;
+    }
+
+    /* ==================== ۱. هدر ۴ بازیکن منچ (سبک یونیتی) ==================== */
+    .unity-ludo-header {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 5px;
+      background: linear-gradient(180deg, #161124 0%, #090612 100%);
+      border: 2px solid #eab308;
+      border-radius: 18px;
+      padding: 5px 7px;
+      box-shadow: 0 5px 0 #040208, 0 10px 25px rgba(0,0,0,0.85), 0 0 18px rgba(234, 179, 8, 0.22), inset 0 1px 1px rgba(255,255,255,0.3);
+      z-index: 20;
+    }
+
+    .players-pair-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .ludo-pcard {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 13px;
+      background: rgba(9, 3, 22, 0.72);
+      border: 1.5px solid rgba(255,255,255,0.12);
+      transition: all 0.22s ease;
+      min-width: 0;
+    }
+
+    .ludo-pcard.left-side {
+      flex-direction: row-reverse;
+      text-align: left;
+    }
+
+    .ludo-pcard.inactive-seat {
+      opacity: 0.32;
+      filter: grayscale(0.9);
+      pointer-events: none;
+    }
+
+    .ludo-pcard.active-turn {
+      border-color: #fde047;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(9, 3, 22, 0.85));
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.5);
+      transform: scale(1.02);
+    }
+
+    .lp-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 14px;
+      color: #fff;
+      flex-shrink: 0;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+      position: relative;
+    }
+
+    .lp-avatar.c-red    { background: linear-gradient(145deg, #ff4d6d, #c9184a); border-color: #ffccd5; }
+    .lp-avatar.c-green  { background: linear-gradient(145deg, #22c55e, #15803d); border-color: #bbf7d0; }
+    .lp-avatar.c-yellow { background: linear-gradient(145deg, #eab308, #a16207); border-color: #fef08a; }
+    .lp-avatar.c-blue   { background: linear-gradient(145deg, #3b82f6, #1d4ed8); border-color: #bfdbfe; }
+
+    .lp-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .lp-name {
+      font-size: 11px;
+      font-weight: 900;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lp-pips {
+      display: flex;
+      gap: 3px;
+      margin-top: 2px;
+    }
+
+    . ludo-pcard.left-side .lp-pips {
+      justify-content: flex-end;
+    }
+
+    .lp-pip {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+
+    .lp-pip.done {
+      background: #fde047;
+      border-color: #fff;
+      box-shadow: 0 0 5px #fde047;
+    }
+
+    .ludo-center-vs {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 0 3px;
+    }
+
+    .lcv-prize {
+      background: linear-gradient(180deg, #22c55e, #15803d);
+      border: 1.5px solid #86efac;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+      box-shadow: 0 2px 0 #052e16;
+      white-space: nowrap;
+    }
+
+    .lcv-mode {
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #fde047;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      padding: 1px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* حباب چت روی کارت بازیکن */
+    .player-chat-bubble {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 4px;
+      background: linear-gradient(180deg, #ffffff, #f1f5f9);
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 5px 10px;
+      border-radius: 12px;
+      border: 2px solid #fbbf24;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.55);
+      z-index: 60;
+      white-space: nowrap;
+      animation: bubblePop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .ludo-pcard.left-side .player-chat-bubble {
+      right: auto;
+      left: 4px;
+    }
+
+    @keyframes bubblePop {
+      from { transform: translateY(-6px) scale(0.8); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    /* ==================== ۲. صحنه ۳بعدی WebGL منچ ==================== */
+    .board-stage-3d {
+      flex: 1;
+      width: calc(100% + 4px);
+      margin: 4px -2px;
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2.5px solid #eab308;
+      background:
+        radial-gradient(circle at 50% 42%, #1e1136 0%, #090412 65%, #030108 100%);
+      box-shadow: 0 12px 34px rgba(0,0,0,0.9), 0 0 22px rgba(234, 179, 8, 0.25), inset 0 0 40px rgba(0,0,0,0.92);
+      touch-action: none;
+    }
+
+    #webgl-container {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #webgl-container canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+      outline: none;
+    }
+
+    /* دکمه‌های شناور زوم */
+    .zoom-controls-dock {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 25;
+      background: rgba(15, 6, 34, 0.78);
+      border: 1.5px solid rgba(250, 204, 21, 0.45);
+      padding: 5px;
+      border-radius: 16px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.65);
+      backdrop-filter: blur(6px);
+    }
+
+    .zoom-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: linear-gradient(180deg, #4c1d95, #2e1065);
+      color: #fde047;
+      font-size: 15px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #170636;
+    }
+
+    .zoom-btn:active { transform: translateY(2px); }
+
+    .zoom-pct-badge {
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #e2e8f0;
+      text-align: center;
+      direction: ltr;
+    }
+
+    /* ویجت پرتاب تاس یونیتی روی صحنه */
+    .dice-roller-dock {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(180deg, rgba(20, 14, 36, 0.95), rgba(7, 4, 15, 0.98));
+      border: 2px solid #eab308;
+      border-radius: 20px;
+      padding: 6px 12px;
+      box-shadow: 0 6px 0 #040208, 0 12px 28px rgba(0,0,0,0.85), 0 0 18px rgba(234, 179, 8, 0.35);
+    }
+
+    .dice-btn-3d {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      border: 2px solid #fef08a;
+      background: linear-gradient(145deg, #27272a 0%, #09090b 65%, #18181b 100%);
+      color: #fde047;
+      font-size: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #000000, 0 6px 18px rgba(234, 179, 8, 0.45), inset 0 1px 2px rgba(255,255,255,0.35);
+      transition: transform 0.12s, filter 0.15s;
+    }
+
+    .dice-btn-3d:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #854d0e;
+    }
+
+    .dice-btn-3d:disabled {
+      filter: grayscale(0.75) brightness(0.75);
+      cursor: not-allowed;
+    }
+
+    .dice-btn-3d.rolling {
+      animation: diceShake 0.35s infinite;
+    }
+
+    @keyframes diceShake {
+      0%, 100% { transform: rotate(0deg) scale(1.06); }
+      25% { transform: rotate(-14deg) scale(1.1); }
+      75% { transform: rotate(14deg) scale(1.1); }
+    }
+
+    /* ==================== ۳. دکمه‌های پایین بازی (سبک یونیتی) ==================== */
+    .unity-btn {
+      border: none;
+      border-radius: 15px;
+      padding: 10px 10px;
+      font-weight: 900;
+      font-size: 11.5px;
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 0.1s, box-shadow 0.1s;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    }
+
+    .unity-btn:active { transform: translateY(3px); }
+
+    .unity-btn.gold {
+      background: linear-gradient(180deg, #fde047 0%, #eab308 55%, #ca8a04 100%);
+      color: #3b1d00;
+      text-shadow: none;
+      border: 1.5px solid #fef08a;
+      box-shadow: 0 5px 0 #854d0e, 0 8px 16px rgba(234, 179, 8, 0.35);
+    }
+
+    .unity-btn.blue {
+      background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%);
+      border: 1.5px solid #93c5fd;
+      box-shadow: 0 4px 0 #1e3a8a;
+    }
+
+    .unity-btn.purple {
+      background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+      border: 1.5px solid #d8b4fe;
+      box-shadow: 0 4px 0 #4c1d95;
+    }
+
+    .unity-btn.green {
+      background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+      border: 1.5px solid #86efac;
+      box-shadow: 0 4px 0 #14532d;
+    }
+
+    .unity-btn.amber {
+      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+      border: 1.5px solid #fde68a;
+      box-shadow: 0 4px 0 #78350f;
+    }
+
+    .unity-btn.red {
+      background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+      border: 1.5px solid #fca5a5;
+      box-shadow: 0 4px 0 #7f1d1d;
+    }
+
+    /* ==================== ۴. مدال‌ها ==================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 3, 20, 0.84);
+      backdrop-filter: blur(7px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.active { display: flex; }
+
+    .unity-modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: linear-gradient(165deg, #2b1254 0%, #130729 100%);
+      border: 2.5px solid #eab308;
+      border-radius: 26px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.85), inset 0 2px 2px rgba(255,255,255,0.2);
+      animation: bubblePop 0.25s ease-out;
+    }
+
+    .count-tab {
+      flex: 1;
+      padding: 9px 6px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1.5px solid rgba(255,255,255,0.15);
+      color: #cbd5e1;
+      font-weight: 900;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .count-tab.active {
+      background: linear-gradient(180deg, #fde047, #ca8a04);
+      color: #3b1900;
+      border-color: #fff;
+      box-shadow: 0 3px 10px rgba(250,204,21,0.4);
+    }
+  </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.z-20{z-index:20}.mx-auto{margin-left:auto;margin-right:auto}.my-3{margin-top:0.75rem;margin-bottom:0.75rem}.mb-1\.5{margin-bottom:0.375rem}.mb-2{margin-bottom:0.5rem}.mb-2\.5{margin-bottom:0.625rem}.mb-3{margin-bottom:0.75rem}.mb-4{margin-bottom:1rem}.mt-1{margin-top:0.25rem}.mt-3{margin-top:0.75rem}.flex{display:flex}.grid{display:grid}.h-12{height:3rem}.h-28{height:7rem}.h-7{height:1.75rem}.h-8{height:2rem}.w-12{width:3rem}.w-7{width:1.75rem}.w-8{width:2rem}.w-full{width:100%}.flex-1{flex:1 1 0%}@keyframes spin{to{transform:rotate(360deg)}}.animate-spin{animation:spin 1s linear infinite}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.flex-col{flex-direction:column}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.justify-around{justify-content:space-around}.gap-0\.5{gap:0.125rem}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.overflow-y-auto{overflow-y:auto}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-4{border-width:4px}.border-emerald-400\/50{border-color:rgb(52 211 153 / 0.5)}.border-emerald-400\/60{border-color:rgb(52 211 153 / 0.6)}.border-purple-500\/30{border-color:rgb(168 85 247 / 0.3)}.border-purple-500\/40{border-color:rgb(168 85 247 / 0.4)}.border-purple-500\/50{border-color:rgb(168 85 247 / 0.5)}.border-white{--tw-border-opacity:1;border-color:rgb(255 255 255 / var(--tw-border-opacity, 1))}.border-white\/10{border-color:rgb(255 255 255 / 0.1)}.border-yellow-400{--tw-border-opacity:1;border-color:rgb(250 204 21 / var(--tw-border-opacity, 1))}.border-yellow-400\/50{border-color:rgb(250 204 21 / 0.5)}.border-t-transparent{border-top-color:transparent}.bg-black\/35{background-color:rgb(0 0 0 / 0.35)}.bg-black\/45{background-color:rgb(0 0 0 / 0.45)}.bg-black\/50{background-color:rgb(0 0 0 / 0.5)}.bg-emerald-500\/20{background-color:rgb(16 185 129 / 0.2)}.bg-emerald-500\/25{background-color:rgb(16 185 129 / 0.25)}.bg-purple-900\/60{background-color:rgb(88 28 135 / 0.6)}.bg-purple-950\/50{background-color:rgb(59 7 100 / 0.5)}.bg-purple-950\/90{background-color:rgb(59 7 100 / 0.9)}.bg-white\/10{background-color:rgb(255 255 255 / 0.1)}.bg-yellow-400\/20{background-color:rgb(250 204 21 / 0.2)}.bg-gradient-to-b{background-image:linear-gradient(to bottom, var(--tw-gradient-stops))}.from-yellow-300{--tw-gradient-from:#fde047 var(--tw-gradient-from-position);--tw-gradient-to:rgb(253 224 71 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-1\.5{padding:0.375rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.text-2xl{font-size:1.5rem;line-height:2rem}.text-5xl{font-size:3rem;line-height:1}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.text-amber-950{--tw-text-opacity:1;color:rgb(69 26 3 / var(--tw-text-opacity, 1))}.text-emerald-200{--tw-text-opacity:1;color:rgb(167 243 208 / var(--tw-text-opacity, 1))}.text-emerald-300{--tw-text-opacity:1;color:rgb(110 231 183 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-purple-200{--tw-text-opacity:1;color:rgb(233 213 255 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-yellow-300{--tw-text-opacity:1;color:rgb(253 224 71 / var(--tw-text-opacity, 1))}.text-yellow-200{--tw-text-opacity:1;color:rgb(254 240 138 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-85{opacity:0.85}.shadow{--tw-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color), 0 1px 2px -1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-125:hover{--tw-scale-x:1.25;--tw-scale-y:1.25;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.hover\:bg-emerald-500\/40:hover{background-color:rgb(16 185 129 / 0.4)}.hover\:bg-purple-800:hover{--tw-bg-opacity:1;background-color:rgb(107 33 168 / var(--tw-bg-opacity, 1))}.focus\:border-yellow-400:focus{--tw-border-opacity:1;border-color:rgb(250 204 21 / var(--tw-border-opacity, 1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}</style>
+  <style id="yalda-ludo-theme">
+    /* === تم شب یلدایی منچ (تورنمنت یلدا) === */
+    body{
+      background:
+        radial-gradient(circle at 50% 8%, rgba(255,210,122,.22), transparent 42%),
+        radial-gradient(circle at 12% 88%, rgba(200,16,46,.32), transparent 50%),
+        radial-gradient(circle at 88% 86%, rgba(124,58,237,.28), transparent 50%),
+        linear-gradient(175deg,#2a0b3f 0%,#120626 55%,#07020f 100%) !important;
+    }
+    .dice-roller-dock{
+      border-color:#ffd27a !important;
+      background:linear-gradient(180deg,rgba(84,16,48,.96),rgba(20,8,42,.98)) !important;
+      box-shadow:0 6px 0 #12031f,0 12px 28px rgba(0,0,0,.85),0 0 20px rgba(255,170,60,.38) !important;
+    }
+    .dice-btn-3d{
+      border-color:#ffe3a1 !important;
+      background:radial-gradient(circle at 35% 25%,#fff3c4 0%,#ffcf4a 38%,#c8102e 100%) !important;
+      color:#5a0a1e !important;
+      text-shadow:0 1px 0 rgba(255,255,255,.55);
+    }
+    .unity-modal-card{
+      background:radial-gradient(circle at 50% 0%,rgba(200,16,46,.32),transparent 62%),linear-gradient(165deg,#351040,#15072e) !important;
+      border:1px solid rgba(255,210,122,.55) !important;
+    }
+    .unity-btn.gold{background:linear-gradient(180deg,#ffcf4a,#e07a00) !important;color:#4a1200 !important}
+    .ludo-webgl-fallback{
+      width:100%;height:100%;display:grid;place-items:center;font-size:76px;line-height:1;
+      border-radius:22px;border:1px solid rgba(255,210,122,.4);
+      background:radial-gradient(circle at 50% 35%,rgba(255,170,60,.25),transparent 65%),linear-gradient(160deg,#2a0d44,#0d051d);
+      box-shadow:inset 0 0 40px rgba(200,16,46,.25);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="ludo-app-shell">
+
+    <!-- ==================== ۱. هدر بالای بازی (۴ صندلی: قرمز، سبز، زرد، آبی + جایزه وسط) ==================== -->
+    <header class="unity-ludo-header">
+      <!-- ستون راست: صندلی ۰ (قرمز - شما) و صندلی ۳ (آبی) -->
+      <div class="players-pair-col">
+        <div class="ludo-pcard" id="seat-card-0">
+          <div class="lp-avatar c-red" id="seat-av-0">آ</div>
+          <div class="lp-info">
+            <div class="lp-name" id="seat-name-0">آرش (شما)</div>
+            <div class="lp-pips" id="seat-pips-0">
+              <span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ludo-pcard" id="seat-card-3">
+          <div class="lp-avatar c-blue" id="seat-av-3">ب</div>
+          <div class="lp-info">
+            <div class="lp-name" id="seat-name-3">ربات آبی</div>
+            <div class="lp-pips" id="seat-pips-3">
+              <span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ستون وسط: جایزه بر اساس تعداد نفرات + وضعیت نوبت -->
+      <div class="ludo-center-vs">
+        <div class="lcv-prize" id="header-prize-pill">🏆 جایزه 8 💎</div>
+        <div class="w-8 h-8 rounded-full bg-gradient-to-b from-yellow-300 to-amber-600 border-2 border-white text-amber-950 font-black text-xs flex items-center justify-center shadow">🎲</div>
+        <div class="lcv-mode" id="header-mode-pill">4 نفره (ربات)</div>
+      </div>
+
+      <!-- ستون چپ: صندلی ۱ (سبز) و صندلی ۲ (زرد) -->
+      <div class="players-pair-col">
+        <div class="ludo-pcard left-side active-turn" id="seat-card-1">
+          <div class="lp-avatar c-green" id="seat-av-1">س</div>
+          <div class="lp-info">
+            <div class="lp-name" id="seat-name-1">ربات سبز</div>
+            <div class="lp-pips" id="seat-pips-1">
+              <span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ludo-pcard left-side" id="seat-card-2">
+          <div class="lp-avatar c-yellow" id="seat-av-2">ز</div>
+          <div class="lp-info">
+            <div class="lp-name" id="seat-name-2">ربات زرد</div>
+            <div class="lp-pips" id="seat-pips-2">
+              <span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span><span class="lp-pip"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- نوار ابزار باریک زیر هدر (موجودی جم + دانلود ZIP + تغییر حالت ۲/۳/۴ نفره) -->
+    <div class="flex items-center justify-between px-2 py-1 bg-purple-950/50 border border-purple-500/30 rounded-xl text-xs">
+      <div class="flex items-center gap-2">
+        <span class="text-purple-200">موجودی: <b id="my-gems-badge" class="text-emerald-300 font-black">48 💎</b></span>
+        <span class="text-slate-500">|</span>
+        <span id="status-banner-txt" class="text-yellow-300 font-bold">⏳ نوبت بازیکن سبز...</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="openLobbyModal()" class="bg-yellow-400/20 border border-yellow-400/50 text-yellow-300 px-2 py-0.5 rounded-lg font-black text-[11px]">
+          ⚙️ ۲ / ۳ / ۴ نفره
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== ۲. تخته منچ ۳بعدی WebGL ==================== -->
+    <main class="board-stage-3d" id="board-stage-3d">
+      <div id="webgl-container"><canvas width="1173" height="796" style="display: block; width: 939px; height: 637px;"></canvas></div>
+
+      <!-- دکمه‌های شناور زوم (بزرگ‌نمایی و کوچک‌نمایی) -->
+      <div class="zoom-controls-dock">
+        <button class="zoom-btn" onclick="adjustZoom(-1.1)" title="بزرگ‌نمایی">
+          <i class="fa-solid fa-magnifying-glass-plus"></i>
+        </button>
+        <div class="zoom-pct-badge" id="zoom-pct-lbl">100%</div>
+        <button class="zoom-btn" onclick="adjustZoom(1.1)" title="کوچک‌نمایی">
+          <i class="fa-solid fa-magnifying-glass-minus"></i>
+        </button>
+        <button class="zoom-btn" onclick="resetZoom()" title="ریست زوم" style="font-size:12px; color:#93c5fd;">
+          <i class="fa-solid fa-compress"></i>
+        </button>
+      </div>
+
+      <!-- داک پرتاب تاس یونیتی -->
+      <div class="dice-roller-dock">
+        <div class="text-right">
+          <div class="text-[10px] text-purple-200 font-bold" id="dice-turn-lbl">نوبت سبز</div>
+          <div class="text-xs font-black text-yellow-300" id="dice-val-lbl">عدد تاس: 6</div>
+        </div>
+        <button class="dice-btn-3d rolling" id="roll-dice-btn" onclick="onUserRollClick()" disabled="">
+          <span id="dice-face-emoji">⚅</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- ==================== ۳. فوتر ابزارهای بازی ==================== -->
+    <footer class="grid grid-cols-4 gap-2 z-20">
+      <button class="unity-btn purple" onclick="openChatDrawer()">
+        <i class="fa-solid fa-comment-dots"></i>
+        <span>چت و کری</span>
+      </button>
+      <button class="unity-btn blue" onclick="cycleCameraAngle()">
+        <i class="fa-solid fa-video"></i>
+        <span id="cam-btn-txt">نمای ۳بعدی</span>
+      </button>
+      <button class="unity-btn amber" onclick="openLobbyModal()">
+        <i class="fa-solid fa-users"></i>
+        <span>تغییر نفرات</span>
+      </button>
+      <button class="unity-btn red" onclick="resignLudoMatch()">
+        <i class="fa-solid fa-flag"></i>
+        <span>خروج</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <!-- ==================== مدال ۱: انتخاب حالت بازی (۲، ۳ یا ۴ نفره | آنلاین یا ربات) ==================== -->
+  <div class="modal-backdrop" id="lobby-modal">
+    <div class="unity-modal-card">
+      <div class="flex justify-between items-center mb-3">
+        <span class="font-black text-base text-yellow-300">🎲 تنظیمات مسابقه منچ ۳بعدی</span>
+        <button onclick="closeLobbyModal()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs">✕</button>
+      </div>
+
+      <!-- انتخاب تعداد بازیکنان: ۲ نفره، ۳ نفره، ۴ نفره -->
+      <div class="text-xs font-bold text-purple-200 mb-1.5">۱. تعداد بازیکنان را انتخاب کنید:</div>
+      <div class="flex gap-2 mb-3">
+        <div class="count-tab" data-pcount="2" onclick="selectLobbyPlayerCount(2)">
+          <div>👥 ۲ نفره</div>
+          <div class="text-[10px] opacity-80">جایزه ۴ 💎</div>
+        </div>
+        <div class="count-tab" data-pcount="3" style="opacity:.45;filter:grayscale(.7);cursor:not-allowed" onclick="selectLobbyPlayerCount(3)">
+          <div>☘️ ۳ نفره</div>
+          <div class="text-[10px] opacity-80">به‌زودی</div>
+        </div>
+        <div class="count-tab active" data-pcount="4" onclick="selectLobbyPlayerCount(4)">
+          <div>👑 ۴ نفره</div>
+          <div class="text-[10px] opacity-80">جایزه ۸ 💎</div>
+        </div>
+      </div>
+
+      <!-- بنر اقتصاد بلک جم -->
+      <div class="flex items-center justify-between bg-purple-950/90 border border-yellow-400/50 rounded-2xl p-3 mb-3">
+        <div>
+          <div class="text-[11px] text-purple-200">ورودی هر بازیکن</div>
+          <div class="text-sm font-black text-yellow-300">۲ 💎 بلک جم</div>
+        </div>
+        <div class="text-2xl">🏆</div>
+        <div class="text-left">
+          <div class="text-[11px] text-purple-200">جایزه نفر اول</div>
+          <div class="text-sm font-black text-emerald-400" id="lobby-prize-txt">۸ 💎 بلک جم</div>
+        </div>
+      </div>
+
+      <button class="unity-btn gold w-full py-3 mb-2.5 flex-col gap-0.5" onclick="startOnlineLudoQueue()">
+        <span class="text-sm font-black" id="lobby-online-btn-txt">⚔️ جستجوی بازی آنلاین ۴ نفره</span>
+        <span class="text-[11px] opacity-85">ورودی ۲ 💎 • واریز آنی جایزه به برنده</span>
+      </button>
+
+      <button class="unity-btn green w-full py-2.5" onclick="startBotLudoMatch()">
+        🤖 شروع فوری با ربات هوشمند (رایگان)
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== مدال ۲: چت و کری‌خوانی ==================== -->
+  <div class="modal-backdrop" id="chat-modal" onclick="if(event.target===this)closeChatDrawer()">
+    <div class="unity-modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <span class="font-black text-sm text-yellow-300">💬 چت و کری‌خوانی منچ</span>
+        <button onclick="closeChatDrawer()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs">✕</button>
+      </div>
+
+      <div class="flex justify-around bg-black/35 p-2 rounded-xl mb-2.5 border border-white/10">
+        <button onclick="sendQuickChat('🎲')" class="text-2xl hover:scale-125 transition">🎲</button>
+        <button onclick="sendQuickChat('😂')" class="text-2xl hover:scale-125 transition">😂</button>
+        <button onclick="sendQuickChat('🔥')" class="text-2xl hover:scale-125 transition">🔥</button>
+        <button onclick="sendQuickChat('😭')" class="text-2xl hover:scale-125 transition">😭</button>
+        <button onclick="sendQuickChat('😎')" class="text-2xl hover:scale-125 transition">😎</button>
+        <button onclick="sendQuickChat('⚡')" class="text-2xl hover:scale-125 transition">⚡</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 mb-3 text-xs">
+        <button onclick="sendQuickChat('بیا ۶ شو دیگه! 🎲')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">بیا ۶ شو دیگه! 🎲</button>
+        <button onclick="sendQuickChat('مهره‌ات رو زدم! 😂💥')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">مهره‌ات رو زدم! 😂💥</button>
+        <button onclick="sendQuickChat('فرار کن تا نزدمت! 🏃‍♂️')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">فرار کن تا نزدمت! 🏃‍♂️</button>
+        <button onclick="sendQuickChat('عجب شانسی آوردی! 🍀')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">عجب شانسی آوردی! 🍀</button>
+      </div>
+
+      <div id="match-chat-log" class="bg-black/45 border border-white/10 rounded-xl p-2.5 h-28 overflow-y-auto space-y-1.5 text-xs mb-2.5">
+        <div class="text-center text-slate-400 text-[11px]">آغاز گفتگو با بازیکنان...</div>
+      <div class="p-1.5 rounded-lg bg-yellow-400/20 text-yellow-200 text-right"><b class="text-white">شما:</b> فرار کن تا نزدمت! 🏃‍♂️</div><div class="p-1.5 rounded-lg bg-yellow-400/20 text-yellow-200 text-right"><b class="text-white">شما:</b> مهره‌ات رو زدم! 😂💥</div></div>
+
+      <div class="flex gap-1.5">
+        <input id="custom-chat-inp" type="text" maxlength="60" placeholder="پیام خود را بنویسید..." onkeydown="if(event.key==='Enter')sendCustomChat()" class="flex-1 bg-black/50 border border-purple-500/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
+        <button onclick="sendCustomChat()" class="unity-btn gold px-4">ارسال</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== مدالِ صفِ آنلاین (واقعی) ==================== -->
+  <div class="modal-backdrop" id="queue-modal">
+    <div class="unity-modal-card text-center">
+      <div class="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+      <div class="font-black text-base text-yellow-300" id="queue-title-txt">در حال جستجوی بازیکنان آنلاین...</div>
+      <div class="text-xs text-purple-200 mt-1 mb-4" id="queue-sub-txt">ورودی ۲ 💎 بلک جم</div>
+      <button class="unity-btn red w-full" onclick="cancelOnlineQueue()">انصراف</button>
+    </div>
+  </div>
+
+  <!-- ==================== مدال ۴: پایان بازی ==================== -->
+  <div class="modal-backdrop" id="end-modal">
+    <div class="unity-modal-card text-center">
+      <div class="text-5xl mb-2" id="end-icon">🏆</div>
+      <div class="font-black text-lg text-yellow-300" id="end-title">قهرمان منچ!</div>
+      <div class="text-xs text-purple-200 mt-1" id="end-reason">هر ۴ مهره به خانه نهایی رسیدند</div>
+      <div class="my-3 p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-black text-sm" id="end-prize">+۸ 💎 بلک جم</div>
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button class="unity-btn gold" onclick="rematchLudo()">🔄 بازی مجدد</button>
+        <button class="unity-btn blue" onclick="closeEndModal(); openLobbyModal();">⚙️ تغییر نفرات</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================================
+       ========= 1. LUDO GEOMETRY & TRACK COORDINATES (15x15 STANDARD GRID) =======
+       ============================================================================ */
+    const LUDO_ENTRY_FEE = 2; // ورودی ثابت ۲ بلک جم
+    // جایزه بر اساس تعداد نفرات: ۲ نفره = ۴ جم، ۳ نفره = ۶ جم، ۴ نفره = ۸ جم
+
+    // مسیر ۵۲ تایی استاندارد دور صفحه ۱۵×۱۵ منچ (ساعت‌گرد؛ شروع از خانه خروج قرمز در ردیف 13، ستون 6)
+    const MAIN_TRACK_52 = [
+      // پایین به بالا در بازوی پایینی (قرمز)
+      [13,6],[12,6],[11,6],[10,6],[9,6],
+      // چرخش به بازوی چپ
+      [8,5],[8,4],[8,3],[8,2],[8,1],[8,0],
+      [7,0],
+      // بازوی چپ (سبز) از چپ به راست
+      [6,0],[6,1],[6,2],[6,3],[6,4],[6,5],
+      // بازوی بالایی به سمت بالا
+      [5,6],[4,6],[3,6],[2,6],[1,6],[0,6],
+      [0,7],
+      // بازوی بالایی (زرد) به سمت پایین
+      [0,8],[1,8],[2,8],[3,8],[4,8],[5,8],
+      // بازوی راست به سمت راست
+      [6,9],[6,10],[6,11],[6,12],[6,13],[6,14],
+      [7,14],
+      // بازوی راست (آبی) به سمت چپ
+      [8,14],[8,13],[8,12],[8,11],[8,10],[8,9],
+      // بازوی پایینی به سمت پایین
+      [9,8],[10,8],[11,8],[12,8],[13,8],[14,8],
+      [14,7],[14,6]
+    ];
+
+    // خانه‌های امن ستاره‌دار (مهره در این خانه‌ها زده نمی‌شود)
+    const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+    // مشخصات ۴ رنگ (۰: قرمز، ۱: سبز، ۲: زرد، ۳: آبی)
+    const SEAT_CONFIG = [
+      {
+        idx: 0, name: 'قرمز', hex: 0xff1e42, lightHex: 0xff8fa3, startOffset: 0,
+        baseSlots: [[11.2, 1.8], [11.2, 3.8], [13.2, 1.8], [13.2, 3.8]],
+        homeStretch: [[13,7],[12,7],[11,7],[10,7],[9,7],[8.1,7]]
+      },
+      {
+        idx: 1, name: 'سبز', hex: 0x00e676, lightHex: 0x69f0ae, startOffset: 13,
+        baseSlots: [[1.8, 1.8], [1.8, 3.8], [3.8, 1.8], [3.8, 3.8]],
+        homeStretch: [[7,1],[7,2],[7,3],[7,4],[7,5],[7,5.9]]
+      },
+      {
+        idx: 2, name: 'زرد', hex: 0xffc400, lightHex: 0xffe57f, startOffset: 26,
+        baseSlots: [[1.8, 10.2], [1.8, 12.2], [3.8, 10.2], [3.8, 12.2]],
+        homeStretch: [[1,7],[2,7],[3,7],[4,7],[5,7],[5.9,7]]
+      },
+      {
+        idx: 3, name: 'آبی', hex: 0x00b0ff, lightHex: 0x80d8ff, startOffset: 39,
+        baseSlots: [[11.2, 10.2], [11.2, 12.2], [13.2, 10.2], [13.2, 12.2]],
+        homeStretch: [[7,13],[7,12],[7,11],[7,10],[7,9],[7,8.1]]
+      }
+    ];
+
+    /* ============================================================================
+       ========= 2. GAME STATE & REALISTIC MULTI-LAYER SOUND ENGINE ===============
+       ============================================================================ */
+    const Net = {
+      ws: null,
+      token: null,
+      user: null,
+      connected: false,
+      queue: [],
+      listeners: {},
+      on(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+      emit(type, payload) { (this.listeners[type] || []).forEach(f => { try { f(payload); } catch (e) { console.error(e); } }); },
+      _readToken() {
+        const m = document.cookie.match(/(?:^|;)\s*bb_token=([^;]+)/);
+        if (m) return decodeURIComponent(m[1]);
+        try { return localStorage.getItem('bb_token') || localStorage.getItem('bb_bb_token') || null; } catch (_) { return null; }
+      },
+      connect() {
+        this.token = this._readToken();
+        if (!this.token) { this.emit('auth_fail', { error: 'no token' }); return; }
+        const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+        const ws = new WebSocket(url);
+        this.ws = ws;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: 'auth', payload: { token: this.token, view: 'ludo' } }));
+        };
+        ws.onmessage = ev => {
+          let d; try { d = JSON.parse(ev.data); } catch (_) { return; }
+          if (d.type === 'auth_success') {
+            this.connected = true; this.user = d.payload.user || null;
+            if (this.user) state.gems = Number(this.user.gems || 0);
+            updateGemUI();
+            this.emit('auth_success', d.payload);
+            this.queue.splice(0).forEach(m => ws.send(JSON.stringify(m)));
+            return;
+          }
+          if (d.type === 'auth_fail') { this.emit('auth_fail', d.payload); return; }
+          this.emit(d.type, d.payload);
+        };
+        ws.onclose = () => { this.connected = false; this.emit('close', {}); };
+        ws.onerror = () => { this.emit('error', {}); };
+      },
+      send(type, payload) {
+        const m = { type, payload: payload || {} };
+        if (this.ws && this.ws.readyState === 1 && this.connected) this.ws.send(JSON.stringify(m));
+        else if (this.ws) this.queue.push(m);
+      }
+    };
+
+    const state = {
+      gems: 0,
+      mode: 'bot',        // 'bot' | 'online'
+      playerCount: 4,     // 2 | 4 (۳ نفره فعلاً غیرفعال)
+      lobbyCountPick: 4,
+      activeSeats: [0, 1, 2, 3],
+      turnSeat: 0,
+      diceValue: null,
+      diceRolled: false,
+      rollingAnim: false,
+      consecutiveSixes: 0,
+      tokens: {},         // seatIdx -> [-1, -1, -1, -1]
+      selectableTokens: [],
+      gameOver: false,
+      camPresetIdx: 0,
+      mySeat: 0,          // صندلیِ خودِ کاربر در حالت آنلاین (برای bot همیشه ۰)
+      onlinePlayers: null // [{seat, username, avatar, level}] از ludo-start
+    };
+
+    // موتور صوتی چندلایه با شبیه‌سازی فیزیکی صدای واقعی پرتاب تاس روی میز، تق‌تق مهره چوبی/فلزی و افکت انفجار
+    let _audioCtx = null;
+    function getAudioCtx() {
+      if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (_audioCtx.state === 'suspended') _audioCtx.resume();
+      return _audioCtx;
+    }
+
+    // تولید ضربه واقعی چوب/تاس با نویز فیلترشده + رزونانس بدنه
+    function triggerWoodClick(ctx, time, freq, amp, decay) {
+      // ۱. لایه ضربه (Noise Burst)
+      const bufSize = Math.floor(ctx.sampleRate * decay);
+      const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * (decay * 0.28)));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq, time);
+      filter.Q.setValueAtTime(3.8, time);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(amp, time);
+      nGain.gain.exponentialRampToValueAtTime(0.001, time + decay);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(time);
+
+      // ۲. لایه بدنه (Body Thump)
+      const osc = ctx.createOscillator();
+      const oGain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 0.42, time);
+      osc.frequency.exponentialRampToValueAtTime(55, time + decay * 0.85);
+      oGain.gain.setValueAtTime(amp * 0.7, time);
+      oGain.gain.exponentialRampToValueAtTime(0.001, time + decay * 0.85);
+      osc.connect(oGain);
+      oGain.connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + decay);
+    }
+
+    function playSound(kind) {
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+
+        if (kind === 'dice') {
+          // صدای واقعی غلتیدن و ۵ بار برخورد تاس با میز (Clatter & Bounce)
+          const hits = [
+            { dt: 0.00, f: 920,  a: 0.55, d: 0.065 },
+            { dt: 0.07, f: 1180, a: 0.42, d: 0.055 },
+            { dt: 0.14, f: 1040, a: 0.36, d: 0.050 },
+            { dt: 0.22, f: 1320, a: 0.28, d: 0.045 },
+            { dt: 0.31, f: 860,  a: 0.48, d: 0.080 }
+          ];
+          hits.forEach(h => triggerWoodClick(ctx, now + h.dt, h.f, h.a, h.d));
+        } else if (kind === 'step') {
+          // صدای پرش و فرود مهره سنگین روی تخته
+          triggerWoodClick(ctx, now, 680, 0.50, 0.075);
+          triggerWoodClick(ctx, now + 0.16, 520, 0.65, 0.095);
+        } else if (kind === 'six') {
+          // صدای درخشش جادویی وقتی ۶ می‌آید
+          [587.33, 880, 1174.66].forEach((fr, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(fr, now + i * 0.055);
+            g.gain.setValueAtTime(0.22, now + i * 0.055);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.28);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now + i * 0.055); osc.stop(now + i * 0.055 + 0.29);
+          });
+        } else if (kind === 'hit') {
+          // صدای شلیک و انفجار سنگین موقع زدن مهره حریف
+          triggerWoodClick(ctx, now, 320, 0.9, 0.25);
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.35);
+          g.gain.setValueAtTime(0.45, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(now); osc.stop(now + 0.36);
+        } else if (kind === 'win') {
+          // فنفار پیروزی سلطنتی
+          const notes = [523.25, 659.25, 783.99, 1046.50];
+          notes.forEach((fr, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'Modal' ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(fr, now + i * 0.09);
+            g.gain.setValueAtTime(0.3, now + i * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.45);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now + i * 0.09); osc.stop(now + i * 0.09 + 0.46);
+          });
+        }
+      } catch (_) {}
+    }
+
+    /* ============================================================================
+       ========= 3. THREE.JS 3D LUDO BOARD, PAWNS & 3D DICE ENGINE ================
+       ============================================================================ */
+    const gfx = {
+      ready: false,
+      scene: null,
+      camera: null,
+      renderer: null,
+      boardGroup: null,
+      tokensGroup: null,
+      highlightsGroup: null,
+      particlesMesh: null,
+      diceMesh: null,
+      pawnSharedGeo: null,
+      tokenMeshes: {},     // "seat_tIdx" -> THREE.Group
+      needsRender: true,
+      animatingToken: null,
+      diceSpinTime: 0,
+      targetDiceRot: { x: 0, y: 0, z: 0 },
+      baseRadius: 24,
+      minRadius: 14,
+      maxRadius: 38,
+      spherical: { radius: 24, phi: 0.60, theta: 0 },
+      targetSpherical: { radius: 24, phi: 0.60, theta: 0 },
+      pointerDown: false,
+      dragMoved: false,
+      startX: 0,
+      startY: 0,
+      pinchDist: 0
+    };
+
+    function requestRender() {
+      gfx.needsRender = true;
+    }
+
+    // تبدیل مختصات شبکه ۱۵×۱۵ منچ به مختصات سه‌بعدی
+    function gridToWorld(r, c) {
+      return { x: (c - 7) * 0.72, z: (r - 7) * 0.72 };
+    }
+
+    // ساخت تکسچر تخته فیبرکربن سیاه گنگ (Dark Carbon Fiber)
+    function createCarbonBumpTexture() {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#121218';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = '#1f1f29';
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillRect(32, 32, 32, 32);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      return tex;
+    }
+
+    // ساخت تکسچر خانه ستاره طلایی امن و فلش شروع
+    function createStarTileTexture(bgHex) {
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = bgHex || '#1e1b2e';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 116, 116);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 72px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', 64, 68);
+      return new THREE.CanvasTexture(cv);
+    }
+
+    // ساخت تکسچر ۶ وجه تاس «گنگ مشکی و طلایی سلطنتی» (Black Obsidian & Gold Pips)
+    function createDiceMaterials() {
+      const mats = [];
+      // ترتیب استاندارد وجه‌های BoxGeometry در Three.js:
+      // 0: Right(1), 1: Left(6), 2: Top(2), 3: Bottom(5), 4: Front(3), 5: Back(4)
+      const faceValues = [1, 6, 2, 5, 3, 4];
+      const pipLayouts = {
+        1: [[0.5, 0.5]],
+        2: [[0.28, 0.28], [0.72, 0.72]],
+        3: [[0.24, 0.24], [0.5, 0.5], [0.76, 0.76]],
+        4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]],
+        5: [[0.24, 0.24], [0.76, 0.24], [0.5, 0.5], [0.24, 0.76], [0.76, 0.76]],
+        6: [[0.28, 0.22], [0.72, 0.22], [0.28, 0.5], [0.72, 0.5], [0.28, 0.78], [0.72, 0.78]]
+      };
+      for (const f of faceValues) {
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 256;
+        const ctx = cv.getContext('2d');
+
+        // پس‌زمینه مشکی متالیک با گرادیان طلایی گوشه‌ها
+        const grd = ctx.createRadialGradient(128, 128, 20, 128, 128, 170);
+        grd.addColorStop(0, '#27272a');
+        grd.addColorStop(1, '#09090b');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, 256, 256);
+
+        // قاب طلایی براق دور هر وجه تاس
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(12, 12, 232, 232);
+
+        // خال‌های طلایی و نئون قرمز برای عدد ۶ و ۱
+        for (const [px, py] of pipLayouts[f]) {
+          const cx = px * 256, cy = py * 256;
+          const r = f === 1 ? 34 : 22;
+          const pGrd = ctx.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, r);
+          if (f === 6 || f === 1) {
+            pGrd.addColorStop(0, '#fffbeb');
+            pGrd.addColorStop(0.45, '#fde047');
+            pGrd.addColorStop(1, '#ca8a04');
+          } else {
+            pGrd.addColorStop(0, '#ffffff');
+            pGrd.addColorStop(0.5, '#facc15');
+            pGrd.addColorStop(1, '#a16207');
+          }
+          ctx.fillStyle = pGrd;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tex = new THREE.CanvasTexture(cv);
+        mats.push(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.18, metalness: 0.45 }));
+      }
+      return mats;
+    }
+
+    // چرخش دقیق تاس ۳بعدی تا عدد آمده دقیقاً رو به بالا (+Y) بایستد
+    function getDiceRotationForValue(val) {
+      const HP = Math.PI / 2;
+      switch (val) {
+        case 2: return { x: 0,   y: 0, z: 0 };
+        case 5: return { x: Math.PI, y: 0, z: 0 };
+        case 1: return { x: 0,   y: 0, z: HP };
+        case 6: return { x: 0,   y: 0, z: -HP };
+        case 3: return { x: -HP, y: 0, z: 0 };
+        case 4: return { x: HP,  y: 0, z: 0 };
+        default: return { x: 0, y: 0, z: 0 };
+      }
+    }
+
+    function init3DLudoEngine() {
+      if (gfx.ready) return true;
+      const container = document.getElementById('webgl-container');
+      if (!container || typeof THREE === 'undefined') { gfx.ready = false; return false; }
+      const w = container.clientWidth || 360;
+      const h = container.clientHeight || 360;
+
+      /* WebViewهای قدیمی/بدون‌شتاب سخت‌افزاری ممکن است نتوانند WebGL بسازند؛ پیش‌تر همین
+         استثنا initLudoMatch را نصفه رها می‌کرد و دکمهٔ تاس برای همیشه disabled می‌ماند. */
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          powerPreference: 'high-performance'
+        });
+      } catch (err) {
+        console.warn('Ludo 3D unavailable, falling back to 2D dice:', err && err.message);
+        gfx.ready = false;
+        try { container.innerHTML = '<div class="ludo-webgl-fallback">🎲</div>'; } catch (_) {}
+        return false;
+      }
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      renderer.setSize(w, h);
+      // محدود کردن تراکم پیکسلی روی ۱.۵ برای جلوگیری از افت فریم در صفحه‌نمایش‌های QHD موبایل
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      // نورپردازی سینمایی گنگ و نئونی یونیتی
+      scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+      const sun = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sun.position.set(9, 19, 12);
+      scene.add(sun);
+
+      const goldPoint = new THREE.PointLight(0xfacc15, 1.1, 22);
+      goldPoint.position.set(0, 6, 0);
+      scene.add(goldPoint);
+
+      const boardGroup = new THREE.Group();
+      const tokensGroup = new THREE.Group();
+      const highlightsGroup = new THREE.Group();
+      boardGroup.scale.set(1.13, 1.13, 1.13);
+      tokensGroup.scale.set(1.13, 1.13, 1.13);
+      highlightsGroup.scale.set(1.13, 1.13, 1.13);
+      scene.add(boardGroup, tokensGroup, highlightsGroup);
+
+      // ۱. سکوی زیرین فیبرکربن مشکی مات + حاشیه طلای ۲۴ عیار
+      const carbonTex = createCarbonBumpTexture();
+      const baseFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(11.7, 0.42, 11.7),
+        new THREE.MeshStandardMaterial({ map: carbonTex, color: 0x181820, roughness: 0.35, metalness: 0.55 })
+      );
+      baseFrame.position.y = -0.24;
+      boardGroup.add(baseFrame);
+
+      const goldRim = new THREE.Mesh(
+        new THREE.BoxGeometry(11.15, 0.22, 11.15),
+        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.22, metalness: 0.85 })
+      );
+      goldRim.position.y = -0.07;
+      boardGroup.add(goldRim);
+
+      const darkInnerPlate = new THREE.Mesh(
+        new THREE.BoxGeometry(10.85, 0.14, 10.85),
+        new THREE.MeshStandardMaterial({ color: 0x0c0a18, roughness: 0.4, metalness: 0.3 })
+      );
+      darkInnerPlate.position.y = -0.02;
+      boardGroup.add(darkInnerPlate);
+
+      // ۲. ساخت ۴ پایگاه بزرگ گوشه‌ها با استایل VIP نئون و طلا
+      const cornerBases = [
+        { r: 11.5, c: 2.5, hex: SEAT_CONFIG[0].hex }, // قرمز (پایین-چپ)
+        { r: 2.5,  c: 2.5, hex: SEAT_CONFIG[1].hex }, // سبز (بالا-چپ)
+        { r: 2.5,  c: 11.5, hex: SEAT_CONFIG[2].hex },// زرد (بالا-راست)
+        { r: 11.5, c: 11.5, hex: SEAT_CONFIG[3].hex } // آبی (پایین-راست)
+      ];
+
+      const goldRingMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.2, metalness: 0.85 });
+
+      cornerBases.forEach((cb, sIdx) => {
+        const p = gridToWorld(cb.r, cb.c);
+        // قاب رنگی متالیک پایگاه
+        const yard = new THREE.Mesh(
+          new THREE.BoxGeometry(4.24, 0.18, 4.24),
+          new THREE.MeshStandardMaterial({ color: cb.hex, roughness: 0.25, metalness: 0.35 })
+        );
+        yard.position.set(p.x, 0.01, p.z);
+        boardGroup.add(yard);
+
+        // صفحه داخلی تیره شیشه‌ای پایگاه
+        const innerDark = new THREE.Mesh(
+          new THREE.BoxGeometry(3.32, 0.20, 3.32),
+          new THREE.MeshStandardMaterial({ color: 0x130d26, roughness: 0.2, metalness: 0.4 })
+        );
+        innerDark.position.set(p.x, 0.02, p.z);
+        boardGroup.add(innerDark);
+
+        // ۴ جایگاه طلایی نئونی برای هر مهره داخل پایگاه
+        for (const [sr, sc] of SEAT_CONFIG[sIdx].baseSlots) {
+          const sp = gridToWorld(sr, sc);
+          const padRing = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.32, 0.34, 0.22, 24),
+            goldRingMat
+          );
+          padRing.position.set(sp.x, 0.03, sp.z);
+          boardGroup.add(padRing);
+
+          const padCore = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.26, 0.26, 0.24, 24),
+            new THREE.MeshStandardMaterial({ color: cb.hex, roughness: 0.2, metalness: 0.3 })
+          );
+          padCore.position.set(sp.x, 0.035, sp.z);
+          boardGroup.add(padCore);
+        }
+      });
+
+      // ۳. ساخت خانه‌های مسیر ۵۲ تایی با کاشی‌های تیره لوکس و ستاره‌های طلایی
+      const tileGeo = new THREE.BoxGeometry(0.66, 0.16, 0.66);
+      const darkTileMat = new THREE.MeshStandardMaterial({ color: 0x1e1b36, roughness: 0.28, metalness: 0.25 });
+      const starTileMat = new THREE.MeshStandardMaterial({ map: createStarTileTexture('#2e1065'), roughness: 0.22, metalness: 0.4 });
+
+      MAIN_TRACK_52.forEach(([r, c], idx) => {
+        let mat = darkTileMat;
+        if (idx === 0)  mat = new THREE.MeshStandardMaterial({ map: createStarTileTexture('#991b1b'), roughness: 0.25 });
+        else if (idx === 13) mat = new THREE.MeshStandardMaterial({ map: createStarTileTexture('#065f46'), roughness: 0.25 });
+        else if (idx === 26) mat = new THREE.MeshStandardMaterial({ map: createStarTileTexture('#854d0e'), roughness: 0.25 });
+        else if (idx === 39) mat = new THREE.MeshStandardMaterial({ map: createStarTileTexture('#1e3a8a'), roughness: 0.25 });
+        else if (SAFE_TRACK_INDICES.has(idx)) mat = starTileMat;
+
+        const tile = new THREE.Mesh(tileGeo, mat);
+        const pos = gridToWorld(r, c);
+        tile.position.set(pos.x, 0, pos.z);
+        boardGroup.add(tile);
+      });
+
+      // ۴. خانه‌های رنگی داخل هر بازو (Home Stretch)
+      SEAT_CONFIG.forEach(cfg => {
+        const stretchMat = new THREE.MeshStandardMaterial({ color: cfg.hex, roughness: 0.22, metalness: 0.35 });
+        for (let i = 0; i < 5; i++) {
+          const [r, c] = cfg.homeStretch[i];
+          const tile = new THREE.Mesh(tileGeo, stretchMat);
+          const pos = gridToWorld(r, c);
+          tile.position.set(pos.x, 0.015, pos.z);
+          boardGroup.add(tile);
+        }
+      });
+
+      // ۵. سکوی تاج طلایی در مرکز تخته منچ (جایگاه تاس ۳بعدی)
+      const centerPedestal = new THREE.Mesh(
+        new THREE.BoxGeometry(2.12, 0.24, 2.12),
+        new THREE.MeshStandardMaterial({ color: 0x18122b, roughness: 0.25, metalness: 0.6 })
+      );
+      centerPedestal.position.set(0, 0.04, 0);
+      boardGroup.add(centerPedestal);
+
+      const centerGoldRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.78, 0.06, 12, 32),
+        goldRingMat
+      );
+      centerGoldRing.rotation.x = Math.PI / 2;
+      centerGoldRing.position.set(0, 0.17, 0);
+      boardGroup.add(centerGoldRing);
+
+      // ۶. ساخت تاس ۳بعدی گنگ (مشکی و طلایی) در مرکز صفحه
+      const diceMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.82, 0.82, 0.82),
+        createDiceMaterials()
+      );
+      diceMesh.position.set(0, 0.62, 0);
+      boardGroup.add(diceMesh);
+
+      // ۷. ذرات معلق طلایی در فضای ۳بعدی اطراف تخته (Unity Ambient Particles)
+      const partGeo = new THREE.BufferGeometry();
+      const partCount = 70;
+      const posArr = new Float32Array(partCount * 3);
+      for (let i = 0; i < partCount; i++) {
+        posArr[i * 3]     = (Math.random() - 0.5) * 18;
+        posArr[i * 3 + 1] = Math.random() * 6 + 0.5;
+        posArr[i * 3 + 2] = (Math.random() - 0.5) * 18;
+      }
+      partGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      const partMat = new THREE.PointsMaterial({ color: 0xfde047, size: 0.14, transparent: true, opacity: 0.65 });
+      const particlesMesh = new THREE.Points(partGeo, partMat);
+      scene.add(particlesMesh);
+
+      gfx.scene = scene;
+      gfx.camera = camera;
+      gfx.renderer = renderer;
+      gfx.boardGroup = boardGroup;
+      gfx.tokensGroup = tokensGroup;
+      gfx.highlightsGroup = highlightsGroup;
+      gfx.particlesMesh = particlesMesh;
+      gfx.diceMesh = diceMesh;
+      gfx.ready = true;
+
+      bind3DLudoEvents(renderer.domElement);
+      window.addEventListener('resize', onResize3D);
+
+      function renderLoop() {
+        requestAnimationFrame(renderLoop);
+        // توقف کامل پردازش گرافیکی زمانی که تب یا WebView در پس‌زمینه قرار دارد
+        if (document.hidden) return;
+
+        const dT = gfx.targetSpherical.theta - gfx.spherical.theta;
+        const dP = gfx.targetSpherical.phi   - gfx.spherical.phi;
+        const dR = gfx.targetSpherical.radius - gfx.spherical.radius;
+        if (Math.abs(dT) > 0.001 || Math.abs(dP) > 0.001 || Math.abs(dR) > 0.001) {
+          gfx.spherical.theta  += dT * 0.18;
+          gfx.spherical.phi    += dP * 0.18;
+          gfx.spherical.radius += dR * 0.18;
+          updateCameraPosition();
+          gfx.needsRender = true;
+        }
+
+        // چرخش و پرش فیزیکی تاس ۳بعدی و قفل شدن روی عدد واقعی تاس
+        const now = performance.now();
+        if (gfx.diceSpinTime > now && gfx.diceMesh) {
+          gfx.diceMesh.rotation.x += 0.42;
+          gfx.diceMesh.rotation.y += 0.48;
+          gfx.diceMesh.rotation.z += 0.31;
+          gfx.diceMesh.position.y = 0.62 + Math.abs(Math.sin(now * 0.024)) * 1.05;
+          gfx.needsRender = true;
+        } else if (gfx.diceMesh && gfx.diceMesh.position.y > 0.63) {
+          gfx.diceMesh.position.y = 0.62;
+          gfx.diceMesh.rotation.set(gfx.targetDiceRot.x, gfx.targetDiceRot.y, gfx.targetDiceRot.z);
+          gfx.needsRender = true;
+        }
+
+        // انیمیشن پرش مهره در حال حرکت
+        if (gfx.animatingToken) {
+          const at = gfx.animatingToken;
+          const t = Math.min(1, (now - at.startTime) / at.duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          at.mesh.position.x = at.from.x + (at.to.x - at.from.x) * ease;
+          at.mesh.position.z = at.from.z + (at.to.z - at.from.z) * ease;
+          at.mesh.position.y = 0.08 + Math.sin(ease * Math.PI) * 0.85;
+          gfx.needsRender = true;
+          if (t >= 1) {
+            at.mesh.position.set(at.to.x, 0.08, at.to.z);
+            const doneCb = at.onDone;
+            gfx.animatingToken = null;
+            if (doneCb) doneCb();
+          }
+        }
+
+        if (gfx.needsRender) {
+          gfx.renderer.render(gfx.scene, gfx.camera);
+          gfx.needsRender = false;
+        }
+      }
+      updateCameraPosition();
+      renderLoop();
+    }
+
+    function updateCameraPosition() {
+      if (!gfx.camera) return;
+      const container = document.getElementById('webgl-container');
+      const aspect = (container.clientWidth || 360) / (container.clientHeight || 360);
+      const { radius, phi, theta } = gfx.spherical;
+      const halfFov = gfx.camera.fov * Math.PI / 360;
+      const r = radius * Math.sin(halfFov) / Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, aspect)));
+      gfx.camera.position.x = r * Math.sin(phi) * Math.sin(theta);
+      gfx.camera.position.y = r * Math.cos(phi);
+      gfx.camera.position.z = r * Math.sin(phi) * Math.cos(theta);
+      gfx.camera.lookAt(0, 0, 0.15);
+    }
+
+    function setZoomRadius(newR) {
+      gfx.targetSpherical.radius = Math.max(gfx.minRadius, Math.min(gfx.maxRadius, newR));
+      const pct = Math.round((gfx.baseRadius / gfx.targetSpherical.radius) * 100);
+      const lbl = document.getElementById('zoom-pct-lbl');
+      if (lbl) lbl.innerText = pct + '%';
+      requestRender();
+    }
+
+    function adjustZoom(delta) {
+      setZoomRadius(gfx.targetSpherical.radius + delta);
+    }
+
+    function resetZoom() {
+      setZoomRadius(gfx.baseRadius);
+    }
+
+    function onResize3D() {
+      if (!gfx.ready) return;
+      const container = document.getElementById('webgl-container');
+      const w = container.clientWidth || 360;
+      const h = container.clientHeight || 360;
+      gfx.camera.aspect = w / h;
+      gfx.camera.updateProjectionMatrix();
+      gfx.renderer.setSize(w, h);
+      updateCameraPosition();
+      requestRender();
+    }
+
+    function cycleCameraAngle() {
+      const presets = [
+        { name: 'نمای ۳بعدی', phi: 0.62, theta: 0 },
+        { name: 'نمای بالا',  phi: 0.18, theta: 0 },
+        { name: 'نمای مایل',  phi: 0.78, theta: 0.45 }
+      ];
+      state.camPresetIdx = (state.camPresetIdx + 1) % presets.length;
+      const p = presets[state.camPresetIdx];
+      gfx.targetSpherical.phi = p.phi;
+      gfx.targetSpherical.theta = p.theta;
+      document.getElementById('cam-btn-txt').innerText = p.name;
+      requestRender();
+    }
+
+    // ساخت مهره ۳بعدی سلطنتی گنگ با کش کردن کامل Geometry و Material (جلوگیری از Memory Leak در WebView)
+    const _pawnGeoCache = {};
+    const _pawnMatCache = {};
+
+    function createLudoPawnMesh(seatIdx, tokenIdx) {
+      const cfg = SEAT_CONFIG[seatIdx];
+      const group = new THREE.Group();
+
+      if (!_pawnGeoCache.lathe) {
+        const pts = [
+          new THREE.Vector2(0.00, 0.00),
+          new THREE.Vector2(0.27, 0.00),
+          new THREE.Vector2(0.27, 0.07),
+          new THREE.Vector2(0.21, 0.13),
+          new THREE.Vector2(0.18, 0.24),
+          new THREE.Vector2(0.11, 0.48),
+          new THREE.Vector2(0.17, 0.54),
+          new THREE.Vector2(0.10, 0.60),
+          new THREE.Vector2(0.00, 0.62)
+        ];
+        _pawnGeoCache.lathe = new THREE.LatheGeometry(pts, 20);
+        _pawnGeoCache.shadow = new THREE.CircleGeometry(0.29, 16);
+        _pawnGeoCache.baseRing = new THREE.TorusGeometry(0.24, 0.025, 8, 20);
+        _pawnGeoCache.neckRing = new THREE.TorusGeometry(0.14, 0.028, 8, 20);
+        _pawnGeoCache.headOrb = new THREE.SphereGeometry(0.165, 16, 16);
+        _pawnGeoCache.crownTip = new THREE.OctahedronGeometry(0.075, 0);
+      }
+
+      if (!_pawnMatCache.gold) {
+        _pawnMatCache.gold = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.18, metalness: 0.88 });
+        _pawnMatCache.shadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 });
+      }
+      if (!_pawnMatCache[seatIdx]) {
+        _pawnMatCache[seatIdx] = new THREE.MeshStandardMaterial({ color: cfg.hex, roughness: 0.16, metalness: 0.45 });
+      }
+
+      const bodyMat = _pawnMatCache[seatIdx];
+      const goldMat = _pawnMatCache.gold;
+
+      const shadow = new THREE.Mesh(_pawnGeoCache.shadow, _pawnMatCache.shadow);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.01;
+      group.add(shadow);
+
+      const latheMesh = new THREE.Mesh(_pawnGeoCache.lathe, bodyMat);
+      group.add(latheMesh);
+
+      const baseGoldRing = new THREE.Mesh(_pawnGeoCache.baseRing, goldMat);
+      baseGoldRing.rotation.x = Math.PI / 2;
+      baseGoldRing.position.y = 0.08;
+
+      const neckGoldRing = new THREE.Mesh(_pawnGeoCache.neckRing, goldMat);
+      neckGoldRing.rotation.x = Math.PI / 2;
+      neckGoldRing.position.y = 0.54;
+
+      const headOrb = new THREE.Mesh(_pawnGeoCache.headOrb, bodyMat);
+      headOrb.position.y = 0.72;
+
+      const crownTip = new THREE.Mesh(_pawnGeoCache.crownTip, goldMat);
+      crownTip.position.y = 0.91;
+
+      group.add(baseGoldRing, neckGoldRing, headOrb, crownTip);
+      group.userData = { seatIdx, tokenIdx };
+      group.traverse(ch => { ch.userData = { seatIdx, tokenIdx }; });
+      return group;
+    }
+
+    // محاسبه مختصات جهانی هر مهره بر اساس موقعیت منطقی آن (-1 تا 56)
+    function getTokenWorldCoords(seatIdx, tokenIdx, stepVal) {
+      const cfg = SEAT_CONFIG[seatIdx];
+      if (stepVal === -1) {
+        const [r, c] = cfg.baseSlots[tokenIdx];
+        return gridToWorld(r, c);
+      }
+      if (stepVal >= 0 && stepVal <= 50) {
+        const trackIdx = (cfg.startOffset + stepVal) % 52;
+        const [r, c] = MAIN_TRACK_52[trackIdx];
+        return gridToWorld(r, c);
+      }
+      const stretchIdx = Math.min(5, stepVal - 51);
+      const [r, c] = cfg.homeStretch[stretchIdx];
+      return gridToWorld(r, c);
+    }
+
+    function sync3DTokens() {
+      if (!gfx.ready) return;
+
+      // شمارش مهره‌های هم‌مکان برای کمی جابه‌جایی کنار هم (Stack Offset)
+      const occupancy = {};
+
+      for (let s = 0; s < 4; s++) {
+        const isActive = state.activeSeats.includes(s);
+        for (let tIdx = 0; tIdx < 4; tIdx++) {
+          const keyId = `${s}_${tIdx}`;
+          let mesh = gfx.tokenMeshes[keyId];
+          if (!isActive) {
+            if (mesh) mesh.visible = false;
+            continue;
+          }
+          // ساخت مهره فقط یک بار در کل طول بازی و جابه‌جایی موقعیت آن بدون حذف/ساخت مجدد
+          if (!mesh) {
+            mesh = createLudoPawnMesh(s, tIdx);
+            gfx.tokensGroup.add(mesh);
+            gfx.tokenMeshes[keyId] = mesh;
+          }
+          mesh.visible = true;
+
+          const stepVal = (state.tokens[s] && state.tokens[s][tIdx] !== undefined) ? state.tokens[s][tIdx] : -1;
+          const pos = getTokenWorldCoords(s, tIdx, stepVal);
+          const posKey = `${pos.x.toFixed(2)}_${pos.z.toFixed(2)}`;
+          const count = occupancy[posKey] || 0;
+          occupancy[posKey] = count + 1;
+
+          const angle = count * (Math.PI / 2);
+          const offset = count > 0 ? 0.14 : 0;
+          mesh.position.set(pos.x + Math.cos(angle) * offset, 0.08, pos.z + Math.sin(angle) * offset);
+        }
+      }
+
+      sync3DSelectableHighlights();
+      requestRender();
+    }
+
+    function sync3DSelectableHighlights() {
+      if (!gfx.ready) return;
+      while (gfx.highlightsGroup.children.length) {
+        gfx.highlightsGroup.remove(gfx.highlightsGroup.children[0]);
+      }
+
+      if (state.turnSeat === myTurnSeat() && state.selectableTokens.length > 0) {
+        const mySeatSel = state.mode === 'online' ? myTurnSeat() : 0;
+        for (const tIdx of state.selectableTokens) {
+          const mesh = gfx.tokenMeshes[`${mySeatSel}_${tIdx}`];
+          if (!mesh) continue;
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.28, 0.39, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(mesh.position.x, 0.11, mesh.position.z);
+          ring.userData = { seatIdx: mySeatSel, tokenIdx: tIdx };
+          gfx.highlightsGroup.add(ring);
+        }
+      }
+      requestRender();
+    }
+
+    function bind3DLudoEvents(domEl) {
+      domEl.addEventListener('pointerdown', e => {
+        gfx.pointerDown = true;
+        gfx.dragMoved = false;
+        gfx.startX = e.clientX;
+        gfx.startY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!gfx.pointerDown) return;
+        const dx = e.clientX - gfx.startX;
+        const dy = e.clientY - gfx.startY;
+        if (Math.hypot(dx, dy) > 6) gfx.dragMoved = true;
+
+        if (gfx.dragMoved) {
+          gfx.targetSpherical.theta -= dx * 0.0075;
+          gfx.targetSpherical.phi = Math.max(0.18, Math.min(1.18, gfx.targetSpherical.phi - dy * 0.006));
+          gfx.startX = e.clientX;
+          gfx.startY = e.clientY;
+          requestRender();
+        }
+      });
+
+      window.addEventListener('pointerup', e => {
+        if (!gfx.pointerDown) return;
+        gfx.pointerDown = false;
+        if (!gfx.dragMoved && e.target === domEl) {
+          handle3DLudoTap(e);
+        }
+      });
+
+      domEl.addEventListener('wheel', e => {
+        e.preventDefault();
+        adjustZoom(e.deltaY * 0.005);
+      }, { passive: false });
+
+      domEl.addEventListener('touchstart', e => {
+        if (e.touches && e.touches.length === 2) {
+          gfx.pointerDown = false;
+          gfx.dragMoved = true;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          gfx.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      domEl.addEventListener('touchmove', e => {
+        if (e.touches && e.touches.length === 2 && gfx.pinchDist > 0) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          adjustZoom((gfx.pinchDist - dist) * 0.025);
+          gfx.pinchDist = dist;
+        }
+      }, { passive: false });
+    }
+
+    function handle3DLudoTap(e) {
+      if (state.gameOver || state.turnSeat !== myTurnSeat()) return;
+
+      // اگر هنوز تاس نریخته، کلیک روی تاس وسط هم تاس می‌ریزد
+      if (!state.diceRolled) {
+        onUserRollClick();
+        return;
+      }
+
+      if (!state.selectableTokens.length) return;
+      const rect = gfx.renderer.domElement.getBoundingClientRect();
+      const mouse = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(mouse, gfx.camera);
+      const targets = [...gfx.tokensGroup.children, ...gfx.highlightsGroup.children];
+      const hits = raycaster.intersectObjects(targets, true);
+
+      for (const h of hits) {
+        const ud = h.object && h.object.userData;
+        const mySeatSel = myTurnSeat();
+        if (ud && ud.seatIdx === mySeatSel && state.selectableTokens.includes(ud.tokenIdx)) {
+          executeLudoTokenMove(mySeatSel, ud.tokenIdx);
+          return;
+        }
+      }
+    }
+
+    /* ============================================================================
+       ========= 4. LUDO RULES (2, 3 & 4 PLAYERS), TURNS & AI BOT =================
+       ============================================================================ */
+    function initLudoMatch(opts = {}) {
+      state.mode = opts.mode || state.mode;
+      state.playerCount = opts.playerCount || state.playerCount;
+      state.gameOver = false;
+      state.diceValue = null;
+      state.diceRolled = false;
+      state.consecutiveSixes = 0;
+      state.selectableTokens = [];
+
+      // تعیین صندلی‌های فعال بر اساس ۲ نفره (قرمز و زرد روبه‌رو)، ۳ نفره یا ۴ نفره
+      if (state.playerCount === 2) state.activeSeats = [0, 2];
+      else if (state.playerCount === 3) state.activeSeats = [0, 1, 2];
+      else state.activeSeats = [0, 1, 2, 3];
+
+      state.turnSeat = 0;
+      state.tokens = {};
+      for (const s of state.activeSeats) {
+        state.tokens[s] = [-1, -1, -1, -1];
+      }
+
+      // تنظیم اسامی بازیکنان و جایزه در هدر
+      const prizeGems = state.playerCount * LUDO_ENTRY_FEE;
+      document.getElementById('header-prize-pill').innerText = `🏆 جایزه ${prizeGems} 💎`;
+      document.getElementById('header-mode-pill').innerText = `${state.playerCount} نفره (${state.mode === 'online' ? 'آنلاین' : 'ربات'})`;
+
+      const botNames = ['آرش (شما)', 'ربات سبز', 'ربات زرد', 'ربات آبی'];
+      const meName = (Net.user && Net.user.username) ? Net.user.username + ' (شما)' : 'شما';
+      const onlineNames = [meName, 'بازیکن ۲', 'بازیکن ۳', 'بازیکن ۴'];
+      if (Array.isArray(state.onlinePlayers)) {
+        state.onlinePlayers.forEach(p => {
+          if (p && p.seat != null && p.seat >= 0 && p.seat <= 3 && p.username) {
+            onlineNames[p.seat] = (p.seat === state.mySeat) ? meName : p.username;
+          }
+        });
+      }
+
+      for (let s = 0; s < 4; s++) {
+        const card = document.getElementById(`seat-card-${s}`);
+        const nameEl = document.getElementById(`seat-name-${s}`);
+        const isActive = state.activeSeats.includes(s);
+        card.classList.toggle('inactive-seat', !isActive);
+        if (nameEl) {
+          nameEl.innerText = !isActive ? 'غیرفعال' : (state.mode === 'online' ? onlineNames[s] : botNames[s]);
+        }
+      }
+
+      try { init3DLudoEngine(); } catch (err) { console.warn('Ludo 3D init skipped:', err && err.message); }
+      const diceBtn = document.getElementById('roll-dice-btn');
+      if (diceBtn) diceBtn.classList.remove('rolling');
+      updateGemUI();
+      sync3DTokens();
+      updateLudoHUD();
+    }
+
+    function updateGemUI() {
+      document.getElementById('my-gems-badge').innerText = `${state.gems} 💎`;
+    }
+
+    function updateLudoHUD() {
+      for (let s = 0; s < 4; s++) {
+        const card = document.getElementById(`seat-card-${s}`);
+        card.classList.toggle('active-turn', state.activeSeats.includes(s) && state.turnSeat === s);
+
+        const pipsBox = document.getElementById(`seat-pips-${s}`);
+        if (pipsBox && state.tokens[s]) {
+          const doneCount = state.tokens[s].filter(v => v === 56).length;
+          const spans = pipsBox.querySelectorAll('.lp-pip');
+          spans.forEach((sp, i) => sp.classList.toggle('done', i < doneCount));
+        }
+      }
+
+      const isMyTurn = state.turnSeat === myTurnSeat();
+      const seatName = SEAT_CONFIG[state.turnSeat].name;
+      document.getElementById('dice-turn-lbl').innerText = isMyTurn ? 'نوبت شما (قرمز)' : `نوبت ${seatName}`;
+      document.getElementById('roll-dice-btn').disabled = !isMyTurn || state.diceRolled || state.gameOver;
+    }
+
+    function getMovableTokensForSeat(seatIdx, diceVal) {
+      const arr = state.tokens[seatIdx] || [];
+      const list = [];
+      arr.forEach((step, tIdx) => {
+        if (step === 56) return;
+        if (step === -1) {
+          if (diceVal === 6) list.push(tIdx);
+        } else if (step + diceVal <= 56) {
+          list.push(tIdx);
+        }
+      });
+      return list;
+    }
+
+    function myTurnSeat() { return state.mode === 'online' ? (state.mySeat == null ? 0 : state.mySeat) : 0; }
+    function onUserRollClick() {
+      if (state.gameOver || state.turnSeat !== myTurnSeat() || state.diceRolled) return;
+      if (state.mode === 'online') {
+        state.diceRolled = true;
+        const btn = document.getElementById('roll-dice-btn');
+        if (btn) { btn.classList.add('rolling'); btn.disabled = true; }
+        Net.send('ludo-roll');
+        return;
+      }
+      triggerDiceRoll();
+    }
+
+    function triggerDiceRoll() {
+      state.diceRolled = true;
+      const btn = document.getElementById('roll-dice-btn');
+      btn.classList.add('rolling');
+      playSound('dice');
+
+      const val = Math.floor(Math.random() * 6) + 1;
+      state.diceValue = val;
+      if (gfx.ready) {
+        gfx.targetDiceRot = getDiceRotationForValue(val);
+        gfx.diceSpinTime = performance.now() + 380;
+        requestRender();
+      }
+
+      setTimeout(() => {
+        btn.classList.remove('rolling');
+        if (val === 6) playSound('six');
+        const faces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+        document.getElementById('dice-face-emoji').innerText = faces[val];
+        document.getElementById('dice-val-lbl').innerText = `عدد تاس: ${val}`;
+
+        const movable = getMovableTokensForSeat(state.turnSeat, val);
+        if (!movable.length) {
+          document.getElementById('status-banner-txt').innerText = `تاس ${val} آمد — حرکتی وجود ندارد!`;
+          setTimeout(() => advanceToNextTurn(false), 750);
+          return;
+        }
+
+        if (state.turnSeat === 0) {
+          // اگر فقط یک مهره قابل حرکت دارد، خودکار حرکت کند تا بازی سریع و روان باشد
+          if (movable.length === 1) {
+            executeLudoTokenMove(0, movable[0]);
+          } else {
+            state.selectableTokens = movable;
+            document.getElementById('status-banner-txt').innerText = `تاس ${val} آمد — روی یکی از مهره‌های زردرنگ کلیک کنید!`;
+            sync3DSelectableHighlights();
+          }
+        } else {
+          // تصمیم‌گیری هوشمند ربات / حریف
+          setTimeout(() => {
+            const bestToken = pickBestBotToken(state.turnSeat, movable, val);
+            executeLudoTokenMove(state.turnSeat, bestToken);
+          }, 480);
+        }
+      }, 400);
+    }
+
+    function pickBestBotToken(seatIdx, movable, diceVal) {
+      let bestT = movable[0], bestScore = -999;
+      const cfg = SEAT_CONFIG[seatIdx];
+
+      for (const tIdx of movable) {
+        const curStep = state.tokens[seatIdx][tIdx];
+        const nextStep = curStep === -1 ? 0 : curStep + diceVal;
+        let score = nextStep * 2;
+
+        // اولویت ۱: خارج کردن مهره با ۶
+        if (curStep === -1 && diceVal === 6) score += 85;
+        // اولویت ۲: رسیدن به خانه نهایی ۵۶
+        if (nextStep === 56) score += 150;
+        // اولویت ۳: زدن مهره حریف
+        if (nextStep >= 0 && nextStep <= 50) {
+          const trackIdx = (cfg.startOffset + nextStep) % 52;
+          if (!SAFE_TRACK_INDICES.has(trackIdx)) {
+            for (const otherSeat of state.activeSeats) {
+              if (otherSeat === seatIdx) continue;
+              const otherOffset = SEAT_CONFIG[otherSeat].startOffset;
+              for (const os of state.tokens[otherSeat]) {
+                if (os >= 0 && os <= 50 && (otherOffset + os) % 52 === trackIdx) {
+                  score += 120;
+                }
+              }
+            }
+          } else {
+            score += 35; // رفتن به خانه امن ستاره‌دار
+          }
+        }
+        if (score > bestScore) { bestScore = score; bestT = tIdx; }
+      }
+      return bestT;
+    }
+
+    function executeLudoTokenMove(seatIdx, tokenIdx) {
+      if (state.mode === 'online') {
+        state.selectableTokens = [];
+        sync3DSelectableHighlights();
+        Net.send('ludo-move', { tokenIdx });
+        return;
+      }
+      state.selectableTokens = [];
+      sync3DSelectableHighlights();
+
+      const curStep = state.tokens[seatIdx][tokenIdx];
+      const nextStep = curStep === -1 ? 0 : curStep + state.diceValue;
+      const mesh = gfx.tokenMeshes[`${seatIdx}_${tokenIdx}`];
+      const fromWorld = mesh ? { x: mesh.position.x, z: mesh.position.z } : getTokenWorldCoords(seatIdx, tokenIdx, curStep);
+      const toWorld = getTokenWorldCoords(seatIdx, tokenIdx, nextStep);
+
+      state.tokens[seatIdx][tokenIdx] = nextStep;
+      playSound('step');
+
+      const finalizeMove = () => {
+        let capturedOpponent = false;
+
+        // بررسی زدن مهره حریف در مسیر ۵۲ تایی
+        if (nextStep >= 0 && nextStep <= 50) {
+          const myTrackIdx = (SEAT_CONFIG[seatIdx].startOffset + nextStep) % 52;
+          if (!SAFE_TRACK_INDICES.has(myTrackIdx)) {
+            for (const otherSeat of state.activeSeats) {
+              if (otherSeat === seatIdx) continue;
+              const otherOffset = SEAT_CONFIG[otherSeat].startOffset;
+              state.tokens[otherSeat].forEach((os, oTokenIdx) => {
+                if (os >= 0 && os <= 50 && (otherOffset + os) % 52 === myTrackIdx) {
+                  state.tokens[otherSeat][oTokenIdx] = -1; // بازگشت به خانه شروع
+                  capturedOpponent = true;
+                }
+              });
+            }
+          }
+        }
+
+        if (capturedOpponent) {
+          playSound('hit');
+          showChatBubble(`seat-card-${seatIdx}`, '💥 مهره حریف زده شد!');
+        }
+
+        sync3DTokens();
+        updateLudoHUD();
+
+        // بررسی پیروزی کامل (رسیدن هر ۴ مهره به ۵۶)
+        if (state.tokens[seatIdx].every(v => v === 56)) {
+          playSound('win');
+          endLudoMatch(seatIdx, 'هر ۴ مهره به خانه هدف رسیدند!');
+          return;
+        }
+
+        // جایزه نوبت مجدد برای آوردن ۶ یا زدن مهره حریف
+        const bonusTurn = state.diceValue === 6 || capturedOpponent;
+        advanceToNextTurn(bonusTurn);
+      };
+
+      if (mesh) {
+        gfx.animatingToken = {
+          mesh,
+          from: fromWorld,
+          to: toWorld,
+          startTime: performance.now(),
+          duration: 250,
+          onDone: finalizeMove
+        };
+        requestRender();
+      } else {
+        finalizeMove();
+      }
+    }
+
+    function advanceToNextTurn(bonusTurn) {
+      if (state.gameOver) return;
+      state.diceRolled = false;
+
+      if (!bonusTurn) {
+        const curIdx = state.activeSeats.indexOf(state.turnSeat);
+        state.turnSeat = state.activeSeats[(curIdx + 1) % state.activeSeats.length];
+      }
+
+      updateLudoHUD();
+      const isMe = state.turnSeat === myTurnSeat();
+      document.getElementById('status-banner-txt').innerText = isMe
+        ? (bonusTurn ? '🎁 جایزه! دوباره تاس بریزید!' : '🎲 نوبت شماست — تاس بریزید!')
+        : `⏳ نوبت بازیکن ${SEAT_CONFIG[state.turnSeat].name}...`;
+
+      if (state.mode !== 'online' && !isMe) {
+        setTimeout(triggerDiceRoll, 650);
+      }
+    }
+
+    /* ============================================================================
+       ========= 5. LOBBY, CHAT & ZIP GENERATOR (FRONTEND + NODE.JS BACKEND) ======
+       ============================================================================ */
+    function openLobbyModal() {
+      document.getElementById('lobby-modal').classList.add('active');
+    }
+
+    function closeLobbyModal() {
+      document.getElementById('lobby-modal').classList.remove('active');
+    }
+
+    function selectLobbyPlayerCount(cnt) {
+      if (cnt === 3) { showChatBubble('seat-card-0', 'فعلاً فقط ۲ نفره یا ۴ نفره'); return; }
+      state.lobbyCountPick = cnt;
+      document.querySelectorAll('.count-tab').forEach(el => {
+        el.classList.toggle('active', Number(el.dataset.pcount) === cnt);
+      });
+      const prize = cnt * LUDO_ENTRY_FEE;
+      document.getElementById('lobby-prize-txt').innerText = `${prize} 💎 بلک جم`;
+      document.getElementById('lobby-online-btn-txt').innerText = `⚔️ جستجوی بازی آنلاین ${cnt} نفره`;
+    }
+
+    function startBotLudoMatch() {
+      closeLobbyModal();
+      initLudoMatch({ mode: 'bot', playerCount: state.lobbyCountPick });
+    }
+
+    function startOnlineLudoQueue() {
+      const cnt = state.lobbyCountPick;
+      if (cnt !== 2 && cnt !== 4) { showChatBubble('seat-card-0', 'فعلاً فقط بازی ۲ یا ۴ نفره فعال است'); return; }
+      closeLobbyModal();
+      document.getElementById('queue-title-txt').innerText = `در حال جستجوی بازی آنلاین ${cnt} نفره...`;
+      document.getElementById('queue-sub-txt').innerText = `ورودی ${LUDO_ENTRY_FEE} 💎 بلک جم • جایزه نفر اول ${cnt * LUDO_ENTRY_FEE} 💎 بلک جم`;
+      document.getElementById('queue-modal').classList.add('active');
+      state.mode = 'online';
+      Net.send('ludo-join', { playerCount: cnt, source: new URLSearchParams(location.search).get('source') });
+    }
+
+    function cancelOnlineQueue() {
+      document.getElementById('queue-modal').classList.remove('active');
+      Net.send('ludo-leave');
+    }
+
+    function openChatDrawer() {
+      document.getElementById('chat-modal').classList.add('active');
+    }
+
+    function closeChatDrawer() {
+      document.getElementById('chat-modal').classList.remove('active');
+    }
+
+    function showChatBubble(cardId, text) {
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      const old = card.querySelector('.player-chat-bubble');
+      if (old) old.remove();
+
+      const b = document.createElement('div');
+      b.className = 'player-chat-bubble';
+      b.innerText = text;
+      card.appendChild(b);
+      setTimeout(() => b.remove(), 3000);
+    }
+
+    function appendChatLog(sender, text, isMe) {
+      const log = document.getElementById('match-chat-log');
+      const row = document.createElement('div');
+      row.className = `p-1.5 rounded-lg ${isMe ? 'bg-yellow-400/20 text-yellow-200 text-right' : 'bg-purple-900/50 text-purple-200 text-left'}`;
+      row.innerHTML = `<b class="text-white">${sender}:</b> ${text}`;
+      log.appendChild(row);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function sendQuickChat(text) {
+      closeChatDrawer();
+      showChatBubble(`seat-card-${myTurnSeat()}`, text);
+      appendChatLog('شما', text, true);
+      if (state.mode === 'online') { Net.send('ludo-chat', { text }); return; }
+      setTimeout(() => {
+        const others = state.activeSeats.filter(s => s !== 0);
+        const rndSeat = others[Math.floor(Math.random() * others.length)];
+        const replies = ['شانس با منه! 🎲😎', 'صبر کن الان ۶ میارم 🔥', 'بازی باحالیه 👏', 'نزن منو! 😂'];
+        const rep = replies[Math.floor(Math.random() * replies.length)];
+        showChatBubble(`seat-card-${rndSeat}`, rep);
+        appendChatLog(SEAT_CONFIG[rndSeat].name, rep, false);
+      }, 1000);
+    }
+
+    function sendCustomChat() {
+      const inp = document.getElementById('custom-chat-inp');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      sendQuickChat(txt);
+    }
+
+    function resignLudoMatch() {
+      if (state.gameOver) return;
+      if (state.mode === 'online') { Net.send('ludo-leave'); return; }
+      endLudoMatch(state.activeSeats[1], 'شما از بازی خارج شدید');
+    }
+
+    function endLudoMatch(winnerSeat, reason) {
+      state.gameOver = true;
+      const isWin = winnerSeat === myTurnSeat();
+      const prize = state.playerCount * LUDO_ENTRY_FEE;
+      document.getElementById('end-icon').innerText = isWin ? '🏆' : '💔';
+      document.getElementById('end-title').innerText = isWin ? 'شما قهرمان منچ شدید!' : `بازیکن ${SEAT_CONFIG[winnerSeat].name} برنده شد!`;
+      document.getElementById('end-reason').innerText = reason;
+      document.getElementById('end-prize').innerText = state.mode === 'online'
+        ? (isWin ? `+${prize} 💎 بلک جم جایزه واریز شد` : 'دفعه بعد جبران می‌کنی!')
+        : 'پایان بازی تمرینی (رایگان)';
+      document.getElementById('end-modal').classList.add('active');
+    }
+
+    function closeEndModal() {
+      document.getElementById('end-modal').classList.remove('active');
+    }
+
+    function rematchLudo() {
+      closeEndModal();
+      if (state.mode === 'online') startOnlineLudoQueue();
+      else startBotLudoMatch();
+    }
+
+
+    /* ============================================================================
+       ========= 6. REAL ONLINE HANDLERS (سرور authoritative) =====================
+       ============================================================================ */
+    Net.on('auth_success', p => {
+      if (p && p.user) { Net.user = p.user; state.gems = Number(p.user.gems || 0); }
+      updateGemUI();
+    });
+    Net.on('auth_fail', () => { document.getElementById('status-banner-txt').innerText = '⚠️ ابتدا وارد حساب شوید'; });
+    Net.on('gems_update', p => { if (p && p.gems != null) { state.gems = Number(p.gems); updateGemUI(); } });
+    Net.on('system', p => { if (p && p.msg) showChatBubble(`seat-card-${myTurnSeat()}`, p.msg); });
+    Net.on('game-entry-fail', p => {
+      document.getElementById('queue-modal').classList.remove('active');
+      showChatBubble(`seat-card-${myTurnSeat()}`, (p && p.msg) || 'جم کافی نیست');
+      if (p && typeof p.gems === 'number') { state.gems = p.gems; updateGemUI(); }
+      openLobbyModal();
+    });
+    Net.on('ludo-queue', p => {
+      if (p && p.waiting) document.getElementById('queue-sub-txt').innerText =
+        `در صف... ${p.waiting} نفر • نیاز به ${p.needed} بازیکن دیگر`;
+    });
+    Net.on('ludo-start', p => {
+      document.getElementById('queue-modal').classList.remove('active');
+      state.mySeat = p.mySeat;
+      state.playerCount = p.playerCount;
+      state.onlinePlayers = p.players || [];
+      state.mode = 'online';
+      state.activeSeats = (p.players || []).map(x => x.seat);
+      if (state.playerCount === 2) state.activeSeats = [0, 2];
+      else if (state.playerCount === 4) state.activeSeats = [0, 1, 2, 3];
+      state.turnSeat = 0;
+      state.tokens = {};
+      for (const s of state.activeSeats) state.tokens[s] = [-1, -1, -1, -1];
+      state.gameOver = false; state.diceRolled = false; state.diceValue = null;
+      initLudoMatch({ mode: 'online', playerCount: state.playerCount });
+      showChatBubble(`seat-card-${state.mySeat}`, 'بازی شروع شد! 🎲');
+    });
+    Net.on('ludo-state', p => {
+      if (!p) return;
+      state.playerCount = p.playerCount;
+      state.activeSeats = p.activeSeats;
+      state.tokens = p.tokens;
+      state.turnSeat = p.turnSeat;
+      state.diceValue = p.diceValue;
+      state.diceRolled = p.diceRolled;
+      state.selectableTokens = (state.turnSeat === myTurnSeat() && p.diceRolled) ? (p.movable || []) : [];
+      if (p.status === 'finished') state.gameOver = true;
+      updateLudoHUD();
+      sync3DTokens();
+      updateGemUI();
+      const diceFaces = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
+      const rollBtnState = document.getElementById('roll-dice-btn');
+      if (rollBtnState) rollBtnState.classList.remove('rolling');
+      if (p.diceValue) {
+        document.getElementById('dice-face-emoji').innerText = diceFaces[p.diceValue];
+        document.getElementById('dice-val-lbl').innerText = `عدد تاس: ${p.diceValue}`;
+        if (gfx.ready) {
+          gfx.targetDiceRot = getDiceRotationForValue(p.diceValue);
+          gfx.diceSpinTime = performance.now() + 350;
+          requestRender();
+        }
+      }
+      if (p.lastHit) playSound('hit');
+      document.getElementById('status-banner-txt').innerText =
+        state.turnSeat === myTurnSeat()
+          ? (state.diceRolled ? '🎲 روی یکی از مهره‌های درخشان کلیک کنید!' : '🎲 نوبت شماست — تاس بریزید!')
+          : `⏳ نوبت بازیکن ${SEAT_CONFIG[state.turnSeat].name}...`;
+    });
+    Net.on('ludo-rolled', p => {
+      // رویدادِ تاسِ دیگر بازیکنان (برای نمایش در همه)
+      if (p && p.diceValue) {
+        const diceFaces = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
+        const rollBtn = document.getElementById('roll-dice-btn');
+        if (rollBtn) { rollBtn.classList.add('rolling'); setTimeout(() => rollBtn.classList.remove('rolling'), 420); }
+        document.getElementById('dice-face-emoji').innerText = diceFaces[p.diceValue];
+        document.getElementById('dice-val-lbl').innerText = `عدد تاس: ${p.diceValue}`;
+        if (gfx.ready) {
+          gfx.targetDiceRot = getDiceRotationForValue(p.diceValue);
+          gfx.diceSpinTime = performance.now() + 350;
+          requestRender();
+        }
+        playSound('dice');
+      }
+    });
+    Net.on('ludo-chat', p => {
+      if (p && p.text != null) {
+        const seat = p.seat != null ? p.seat : state.turnSeat;
+        showChatBubble(`seat-card-${seat}`, p.text);
+        appendChatLog(p.from || 'بازیکن', p.text, false);
+      }
+    });
+    Net.on('ludo-end', p => {
+      state.gameOver = true;
+      const won = p && p.winnerSeat === myTurnSeat();
+      const prize = (p && p.prize) || 0;
+      document.getElementById('end-icon').innerText = won ? '🏆' : '💔';
+      document.getElementById('end-title').innerText = won ? 'شما قهرمان منچ شدید!' : `بازیکن ${(p && p.winner) || ''} برنده شد!`;
+      document.getElementById('end-reason').innerText = (p && p.reason) || '';
+      document.getElementById('end-prize').innerText = won ? `+${prize} 💎 جایزه واریز شد` : 'شکست خوردید';
+      document.getElementById('end-modal').classList.add('active');
+    });
+    Net.on('ludo-left', () => {});
+
+    function _ludoQuery() {
+      try { return new URLSearchParams(location.search); } catch (_) { return new URLSearchParams(); }
+    }
+
+    window.onload = function () {
+      Net.connect();
+      const q = _ludoQuery();
+      const mode = q.get('mode') === 'online' ? 'online' : 'bot';
+      const cnt = [2, 4].includes(Number(q.get('count'))) ? Number(q.get('count')) : 4;
+      state.lobbyCountPick = cnt;
+
+      if (mode === 'online') {
+        // مستقیم به لابی آنلاین: صفِ واقعیِ سرور را بزن و بعد روی تخته بنشین.
+        initLudoMatch({ mode: 'online', playerCount: cnt });
+        startOnlineLudoQueue();
+      } else {
+        initLudoMatch({ mode: 'bot', playerCount: cnt });
+        setTimeout(() => { if (!Net.user) openLobbyModal(); }, 900);
+      }
+    };
+  </script>
+
+</body></html>

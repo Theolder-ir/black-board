@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+export{Dr as WalletCommentKeyError,Or as decryptTransferComment,kr as encryptedCommentCoverLength,Ar as keepCommentFocus,jr as showCommentDecryptError,Mr as wrapCommentCover}from"./appDialogsManager-Dd-b4F_O.js";

@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>شطرنج آنلاین ۳بعدی بلک بورد | ورودی ۲ جم - جایزه ۴ جم</title>
+  <!-- موتور گرافیکی Three.js — نسخهٔ r128 به‌صورت محلی روی /chess سرو می‌شود تا با CSP سازگار بماند -->
+  <script src="/chess/three.min.js"></script>
+
+  <style>
+    @font-face {
+      font-family: 'Vazirmatn';
+      src: url('/chat/public/fonts/Vazirmatn-Regular.woff2') format('woff2'),
+           url('/chat/public/fonts/Vazirmatn-Regular.ttf') format('truetype');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    :root { --font-body: 'Vazirmatn', Tahoma, sans-serif; }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; font-family: var(--font-body); }
+    body {
+      margin: 0; padding: 0;
+      background: radial-gradient(circle at 50% 15%, #3b156e 0%, #16082f 60%, #090314 100%);
+      color: #ffffff; height: 100vh; overflow: hidden;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .chess-app-shell {
+      width: 100%; max-width: 100vw; height: 100vh;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 8px 10px;
+      padding-top: calc(8px + env(safe-area-inset-top, 0px));
+      padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+      position: relative;
+    }
+
+    /* ==================== ۱. هدر بالای بازی ==================== */
+    .unity-vs-header {
+      position: relative; display: grid; grid-template-columns: 1fr auto 1fr;
+      align-items: center; gap: 6px;
+      background: linear-gradient(180deg, #32166b 0%, #170936 100%);
+      border: 2px solid #6d3df2; border-radius: 18px; padding: 6px 8px;
+      box-shadow: 0 4px 0 #0e0424, 0 8px 18px rgba(0,0,0,0.65), inset 0 2px 1px rgba(255,255,255,0.25);
+      z-index: 20;
+    }
+    .uvs-player-box {
+      position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
+      padding: 6px 8px; border-radius: 16px;
+      background: rgba(9, 3, 22, 0.65); border: 2px solid rgba(255, 255, 255, 0.12);
+      transition: all 0.25s ease;
+    }
+    .uvs-player-box.opp { flex-direction: row-reverse; text-align: left; }
+    .uvs-player-box.active-turn {
+      border-color: #fde047;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.18), rgba(9, 3, 22, 0.8));
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.45);
+    }
+    .uvs-avatar-frame { position: relative; width: 46px; height: 46px; flex-shrink: 0; }
+    .uvs-avatar {
+      width: 100%; height: 100%; border-radius: 14px;
+      background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+      border: 2.5px solid #ffd54f;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 18px; color: #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 2px 2px rgba(255,255,255,0.4);
+      overflow: hidden;
+    }
+    .uvs-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .uvs-player-box.opp .uvs-avatar { background: linear-gradient(145deg, #f43f5e, #be123c); border-color: #fda4af; }
+    .uvs-level-badge {
+      position: absolute; bottom: -5px; right: -5px;
+      background: linear-gradient(180deg, #fde047, #ca8a04);
+      color: #291500; font-size: 9px; font-weight: 900;
+      padding: 1px 5px; border-radius: 999px; border: 1.5px solid #170936;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    }
+    .uvs-player-box.opp .uvs-level-badge { right: auto; left: -5px; }
+    .uvs-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .uvs-name { font-size: 12px; font-weight: 900; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uvs-clock-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #090414; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 8px; padding: 2px 7px;
+      font-family: monospace; font-size: 13px; font-weight: 900; color: #cbd5e1;
+      direction: ltr; width: fit-content;
+    }
+    .uvs-player-box.opp .uvs-clock-pill { margin-right: auto; }
+    .uvs-player-box.active-turn .uvs-clock-pill { color: #fde047; border-color: #fde047; }
+    .uvs-captured-row { font-size: 11px; line-height: 1; min-height: 12px; color: #fde047; letter-spacing: -1px; overflow: hidden; white-space: nowrap; }
+    .uvs-center-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; }
+    .uvs-prize-badge {
+      background: linear-gradient(180deg, #22c55e, #15803d);
+      border: 1.5px solid #86efac; color: #fff; font-size: 10px; font-weight: 900;
+      padding: 2px 8px; border-radius: 999px; box-shadow: 0 3px 0 #052e16; white-space: nowrap;
+    }
+    .uvs-vs-circle {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: linear-gradient(180deg, #fde047, #d97706);
+      border: 2px solid #fff; color: #3b1900; font-weight: 900; font-size: 11px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+    }
+    .uvs-turn-tag {
+      font-size: 9.5px; font-weight: 900; padding: 1px 7px; border-radius: 999px;
+      background: rgba(250, 204, 21, 0.18); color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.45); white-space: nowrap;
+    }
+    .player-chat-bubble {
+      position: absolute; top: calc(100% + 6px); right: 6px;
+      background: linear-gradient(180deg, #ffffff, #f1f5f9); color: #0f172a;
+      font-size: 11.5px; font-weight: 900; padding: 6px 12px; border-radius: 14px;
+      border: 2px solid #fbbf24; box-shadow: 0 8px 20px rgba(0,0,0,0.55);
+      z-index: 50; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis;
+      animation: bubblePop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .uvs-player-box.opp .player-chat-bubble { right: auto; left: 6px; }
+    @keyframes bubblePop { from { transform: translateY(-6px) scale(0.8); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+
+    /* ==================== ۲. صحنه ۳بعدی WebGL شطرنج ==================== */
+    /* تخته کمی کوچک‌تر از کادر تا روی گوشی به لبه نچسبد: حاشیهٔ جانبی + سقفِ عرض
+       و یک قابِ مربعی که در ارتفاع میانی جا شود (بدونِ overflow). */
+    .board-stage-3d {
+      flex: 1 1 auto; min-height: 0;
+      width: 100%; max-width: min(100%, 440px);
+      align-self: center;
+      margin: 8px auto;
+      position: relative; border-radius: 16px; overflow: hidden;
+      border: 2px solid rgba(234, 179, 8, 0.55);
+      background: radial-gradient(circle at 50% 45%, #2b1254 0%, #0d051d 85%);
+      box-shadow: 0 10px 28px rgba(0,0,0,0.75), inset 0 0 24px rgba(0,0,0,0.8);
+      touch-action: none;
+    }
+    .zoom-controls-dock {
+      position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 6px; z-index: 25;
+      background: rgba(15, 6, 34, 0.78); border: 1.5px solid rgba(250, 204, 21, 0.45);
+      padding: 5px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,0.65);
+      backdrop-filter: blur(6px);
+    }
+    .zoom-btn {
+      width: 34px; height: 34px; border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: linear-gradient(180deg, #4c1d95, #2e1065);
+      color: #fde047; font-size: 15px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 3px 0 #170636; transition: transform 0.1s;
+    }
+    .zoom-btn:active { transform: translateY(2px); }
+    .zoom-pct-badge { font-size: 9.5px; font-weight: 900; color: #e2e8f0; text-align: center; direction: ltr; padding: 2px 0; }
+    #webgl-container { width: 100%; height: 100%; display: block; }
+    #webgl-container canvas { width: 100% !important; height: 100% !important; display: block; outline: none; }
+    .cam-hint-pill {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(9, 4, 20, 0.72); border: 1px solid rgba(255,255,255,0.14);
+      color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      pointer-events: none; white-space: nowrap; z-index: 15;
+    }
+
+    /* ==================== ۳. دکمه‌های پایین بازی ==================== */
+    .unity-btn {
+      border: none; border-radius: 15px; padding: 10px 10px;
+      font-weight: 900; font-size: 11.5px; color: #ffffff; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: transform 0.1s, box-shadow 0.1s; position: relative;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    }
+    .unity-btn:active { transform: translateY(3px); }
+    .unity-btn.gold { background: linear-gradient(180deg, #fde047 0%, #eab308 55%, #ca8a04 100%); color: #3b1d00; text-shadow: none; border: 1.5px solid #fef08a; box-shadow: 0 5px 0 #854d0e, 0 8px 16px rgba(234, 179, 8, 0.35); }
+    .unity-btn.blue { background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%); border: 1.5px solid #93c5fd; box-shadow: 0 4px 0 #1e3a8a; }
+    .unity-btn.purple { background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%); border: 1.5px solid #d8b4fe; box-shadow: 0 4px 0 #4c1d95; }
+    .unity-btn.green { background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%); border: 1.5px solid #86efac; box-shadow: 0 4px 0 #14532d; }
+    .unity-btn.amber { background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%); border: 1.5px solid #fde68a; box-shadow: 0 4px 0 #78350f; }
+    .unity-btn.red { background: linear-gradient(180deg, #f87171 0%, #dc2626 100%); border: 1.5px solid #fca5a5; box-shadow: 0 4px 0 #7f1d1d; }
+
+    /* ==================== ۴. مدال‌ها و کشوی چت ==================== */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(8, 3, 20, 0.84);
+      backdrop-filter: blur(7px); display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.active { display: flex; }
+    .unity-modal-card {
+      width: 100%; max-width: 390px;
+      background: linear-gradient(165deg, #2b1254 0%, #130729 100%);
+      border: 2.5px solid #eab308; border-radius: 26px; padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.85), inset 0 2px 2px rgba(255,255,255,0.2);
+      animation: bubblePop 0.25s ease-out;
+    }
+
+    /* ===== استایل‌های سبکِ Tailwind که در UI استفاده شده‌اند (جایگزین CDN تا با CSP سازگار بماند) ===== */
+    .hidden{display:none}.absolute{position:absolute}.top-3{top:.75rem}.left-1\/2{left:50%}.-translate-x-1\/2{transform:translateX(-50%)}
+    .z-20{z-index:20}.z-30{z-index:30}.mx-auto{margin-left:auto;margin-right:auto}.my-3{margin-top:.75rem;margin-bottom:.75rem}
+    .mb-2{margin-bottom:.5rem}.mb-2\.5{margin-bottom:.625rem}.mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.mt-1{margin-top:.25rem}.mt-3{margin-top:.75rem}
+    .flex{display:flex}.grid{display:grid}.w-12{width:3rem}.h-12{height:3rem}.h-32{height:8rem}.w-7{width:1.75rem}.h-7{height:1.75rem}.w-full{width:100%}.flex-1{flex:1 1 0%}
+    .grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .flex-col{flex-direction:column}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.justify-around{justify-content:space-around}
+    .gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.gap-2\.5{gap:.625rem}.gap-0\.5{gap:.125rem}
+    .space-y-1\.5 > :not([hidden]) ~ :not([hidden]){margin-top:.375rem}
+    .overflow-y-auto{overflow-y:auto}.rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}
+    .border{border-width:1px}.border-2{border-width:2px}.border-4{border-width:4px}
+    .border-blue-400\/50{border-color:rgba(96,165,250,.5)}.border-emerald-400\/50{border-color:rgba(52,211,153,.5)}.border-emerald-400\/60{border-color:rgba(52,211,153,.6)}
+    .border-purple-500\/30{border-color:rgba(168,85,247,.3)}.border-purple-500\/40{border-color:rgba(168,85,247,.4)}.border-purple-500\/50{border-color:rgba(168,85,247,.5)}
+    .border-white\/10{border-color:rgba(255,255,255,.1)}.border-yellow-300{border-color:#fde047}.border-yellow-400{border-color:#facc15}.border-yellow-400\/50{border-color:rgba(250,204,21,.5)}.border-t-transparent{border-top-color:transparent}
+    .bg-black\/30{background-color:rgba(0,0,0,.3)}.bg-black\/35{background-color:rgba(0,0,0,.35)}.bg-black\/45{background-color:rgba(0,0,0,.45)}.bg-black\/50{background-color:rgba(0,0,0,.5)}
+    .bg-blue-500\/20{background-color:rgba(59,130,246,.2)}.bg-emerald-500\/20{background-color:rgba(16,185,129,.2)}.bg-emerald-500\/25{background-color:rgba(16,185,129,.25)}
+    .bg-purple-900\/60{background-color:rgba(88,28,135,.6)}.bg-purple-950\/50{background-color:rgba(59,7,100,.5)}.bg-purple-950\/90{background-color:rgba(59,7,100,.9)}
+    .bg-white\/10{background-color:rgba(255,255,255,.1)}.bg-yellow-400\/20{background-color:rgba(250,204,21,.2)}
+    .bg-gradient-to-r{background-image:linear-gradient(to right,var(--tw-gradient-stops,#dc2626,#e11d48))}
+    .from-red-600{--tw-gradient-from:#dc2626}.to-rose-600{--tw-gradient-to:#e11d48}
+    .p-1\.5{padding:.375rem}.p-2{padding:.5rem}.p-2\.5{padding:.625rem}.p-3{padding:.75rem}
+    .px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}
+    .py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}
+    .text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}
+    .text-2xl{font-size:1.5rem;line-height:2rem}.text-5xl{font-size:3rem;line-height:1}.text-\[11px\]{font-size:11px}
+    .text-base{font-size:1rem;line-height:1.5}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}
+    .font-black{font-weight:900}.font-bold{font-weight:700}
+    .text-blue-200{color:#bfdbfe}.text-emerald-200{color:#a7f3d0}.text-emerald-300{color:#6ee7b7}.text-emerald-400{color:#34d399}.text-purple-200{color:#e9d5ff}.text-slate-400{color:#94a3b8}.text-slate-500{color:#64748b}.text-white{color:#fff}.text-yellow-300{color:#fde047}
+    .opacity-85{opacity:.85}.shadow{box-shadow:0 1px 3px rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1)}.shadow-lg{box-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1)}
+    .transition{transition-property:all;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:150ms}
+    .hover\:scale-125:hover{transform:scale(1.25)}.hover\:bg-emerald-500\/40:hover{background-color:rgba(16,185,129,.4)}.hover\:bg-purple-800:hover{background-color:#6b21a8}
+    .focus\:border-yellow-400:focus{border-color:#facc15}.focus\:outline-none:focus{outline:none}
+    @keyframes bounce{0%,100%{transform:translateY(-25%);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:none;animation-timing-function:cubic-bezier(0,0,.2,1)}}
+    .animate-bounce{animation:bounce 1s infinite}@keyframes spin{to{transform:rotate(360deg)}}.animate-spin{animation:spin 1s linear infinite}
+
+    /* آیکون‌های ساده به‌جای FontAwesome (محلی، بدون CDN) */
+    .fa-solid { font-style: normal; font-family: var(--font-body); font-weight: 900; }
+    .fa-magnifying-glass-plus::before{content:'🔍+';font-size:11px}
+    .fa-magnifying-glass-minus::before{content:'🔍−';font-size:11px}
+    .fa-compress::before{content:'⤡';font-size:13px}
+    .fa-comment-dots::before{content:'💬';font-size:13px}
+    .fa-palette::before{content:'🎨';font-size:13px}
+    .fa-handshake::before{content:'🤝';font-size:13px}
+    .fa-flag::before{content:'🏳️';font-size:12px}
+  </style>
+
+  <style id="yalda-chess-theme">
+    /* === تم شب یلدایی شطرنج (تورنمنت یلدا) === */
+    body{
+      background:
+        radial-gradient(circle at 50% 12%, rgba(200,16,46,.32) 0%, transparent 46%),
+        radial-gradient(circle at 12% 92%, rgba(255,159,28,.16) 0%, transparent 48%),
+        linear-gradient(170deg,#2a0b3f 0%,#140627 60%,#07020f 100%) !important;
+    }
+    .unity-vs-header{
+      background:linear-gradient(180deg,#56123f 0%,#1c0838 100%) !important;
+      border-color:rgba(255,210,122,.68) !important;
+      box-shadow:0 4px 0 #0e0424,0 8px 18px rgba(0,0,0,.65),0 0 20px rgba(200,16,46,.28),inset 0 2px 1px rgba(255,236,190,.3) !important;
+    }
+    .board-stage-3d{
+      border-color:rgba(255,210,122,.72) !important;
+      background:radial-gradient(circle at 50% 45%,#3a1048 0%,#12051f 85%) !important;
+      box-shadow:0 10px 28px rgba(0,0,0,.75),0 0 26px rgba(200,16,46,.25),inset 0 0 24px rgba(0,0,0,.8) !important;
+    }
+    .uvs-player-box.active-turn{border-color:#ffd27a !important;box-shadow:0 0 16px rgba(255,170,60,.45) !important}
+  </style>
+</head>
+<body>
+
+  <div class="chess-app-shell">
+
+    <!-- هدر بالای بازی -->
+    <header class="unity-vs-header">
+      <div class="uvs-player-box me active-turn" id="box-me">
+        <div class="uvs-avatar-frame">
+          <div class="uvs-avatar" id="av-me">آ</div>
+          <span class="uvs-level-badge" id="lvl-me">Lvl 1</span>
+        </div>
+        <div class="uvs-info">
+          <div class="uvs-name" id="name-me">شما</div>
+          <div class="uvs-clock-pill" id="clock-me">10:00</div>
+          <div class="uvs-captured-row" id="cap-me"></div>
+        </div>
+      </div>
+
+      <div class="uvs-center-col">
+        <div class="uvs-prize-badge" title="ورودی ۲ بلک جم • جایزه برنده ۴ بلک جم">🏆 جایزه ۴ 💎</div>
+        <div class="uvs-vs-circle">VS</div>
+        <div class="uvs-turn-tag" id="turn-indicator">🟢 نوبت شما</div>
+      </div>
+
+      <div class="uvs-player-box opp" id="box-opp">
+        <div class="uvs-avatar-frame">
+          <div class="uvs-avatar" id="av-opp">🤖</div>
+          <span class="uvs-level-badge" id="lvl-opp">Lvl 20</span>
+        </div>
+        <div class="uvs-info">
+          <div class="uvs-name" id="name-opp">ربات استاد</div>
+          <div class="uvs-clock-pill" id="clock-opp">10:00</div>
+          <div class="uvs-captured-row" id="cap-opp"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- نوار وضعیت باریک زیر هدر -->
+    <div class="flex items-center justify-between px-2 py-1 bg-purple-950/50 border border-purple-500/30 rounded-xl text-xs">
+      <div class="flex items-center gap-2">
+        <span class="text-purple-200">موجودی: <b id="my-gems-badge" class="text-emerald-300 font-black">— 💎</b></span>
+        <span class="text-slate-500">|</span>
+        <span id="match-mode-label" class="text-yellow-300 font-bold">🤖 ربات ۳بعدی</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="cycleCameraPreset()" class="bg-blue-500/20 border border-blue-400/50 text-blue-200 px-2 py-0.5 rounded-lg font-black text-[11px]">
+          🎥 <span id="cam-preset-txt">نمای ۳بعدی</span>
+        </button>
+        <button onclick="openLobbyModal()" class="bg-yellow-400/20 border border-yellow-400/50 text-yellow-300 px-2 py-0.5 rounded-lg font-black text-[11px]">
+          ⚔️ آنلاین / حریف
+        </button>
+      </div>
+    </div>
+
+    <!-- تخته شطرنج ۳بعدی -->
+    <main class="board-stage-3d" id="board-stage-3d">
+      <div id="check-banner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-red-600 to-rose-600 border-2 border-yellow-300 text-white font-black text-xs px-4 py-1 rounded-full shadow-lg z-30 animate-bounce">
+        ⚠️ شاه در وضعیت کیش قرار دارد!
+      </div>
+      <div id="webgl-container"></div>
+      <div class="zoom-controls-dock">
+        <button class="zoom-btn" onclick="adjustZoom(-0.85)" title="بزرگ‌نمایی"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+        <div class="zoom-pct-badge" id="zoom-pct-lbl">100%</div>
+        <button class="zoom-btn" onclick="adjustZoom(0.85)" title="کوچک‌نمایی"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+        <button class="zoom-btn" onclick="resetZoom()" title="تنظیم مجدد" style="font-size:12px; color:#93c5fd;"><i class="fa-solid fa-compress"></i></button>
+      </div>
+      <div class="cam-hint-pill">👆 چرخش با یک انگشت • 🔍 زوم با دو انگشت یا دکمه‌های کنار</div>
+    </main>
+
+    <!-- نوار ابزار پایین -->
+    <footer class="grid grid-cols-4 gap-2 z-20">
+      <button class="unity-btn purple" onclick="openChatDrawer()"><i class="fa-solid fa-comment-dots"></i><span>چت و کری</span></button>
+      <button class="unity-btn blue" onclick="cycleBoardTheme()"><i class="fa-solid fa-palette"></i><span id="theme-btn-txt">پوسته سلطنتی</span></button>
+      <button class="unity-btn amber" onclick="offerDraw()"><i class="fa-solid fa-handshake"></i><span>تساوی</span></button>
+      <button class="unity-btn red" onclick="resignMatch()"><i class="fa-solid fa-flag"></i><span>تسلیم</span></button>
+    </footer>
+
+  </div>
+
+  <!-- مدال لابی -->
+  <div class="modal-backdrop" id="lobby-modal">
+    <div class="unity-modal-card">
+      <div class="flex justify-between items-center mb-3">
+        <span class="font-black text-base text-yellow-300">♟️ انتخاب حالت بازی شطرنج ۳بعدی</span>
+        <button onclick="closeLobbyModal()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs">✕</button>
+      </div>
+      <div class="flex items-center justify-between bg-purple-950/90 border border-yellow-400/50 rounded-2xl p-3 mb-3">
+        <div>
+          <div class="text-[11px] text-purple-200">ورودی نبرد آنلاین</div>
+          <div class="text-sm font-black text-yellow-300">۲ 💎 بلک جم</div>
+        </div>
+        <div class="text-2xl">🏆</div>
+        <div class="text-left">
+          <div class="text-[11px] text-purple-200">جایزه برنده</div>
+          <div class="text-sm font-black text-emerald-400">۴ 💎 بلک جم</div>
+        </div>
+      </div>
+      <button class="unity-btn gold w-full py-3 mb-3 flex-col gap-0.5" onclick="startOnlineMatchmaking()">
+        <span class="text-sm font-black">⚔️ شروع نبرد آنلاین (حریف واقعی)</span>
+        <span class="text-[11px] opacity-85">کسر ۲ 💎 ورودی • واریز ۴ 💎 به برنده</span>
+      </button>
+      <div class="bg-black/30 border border-white/10 rounded-2xl p-3 text-center">
+        <div class="text-xs font-black text-purple-200 mb-2">🤖 تمرین با هوش مصنوعی ۳بعدی (رایگان)</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button class="unity-btn green" onclick="startBotMatch(1)">ساده</button>
+          <button class="unity-btn blue" onclick="startBotMatch(2)">متوسط</button>
+          <button class="unity-btn purple" onclick="startBotMatch(3)">استاد بزرگ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- مدال چت -->
+  <div class="modal-backdrop" id="chat-modal" onclick="if(event.target===this)closeChatDrawer()">
+    <div class="unity-modal-card">
+      <div class="flex justify-between items-center mb-2">
+        <span class="font-black text-sm text-yellow-300">💬 چت و کری‌خوانی با حریف</span>
+        <button onclick="closeChatDrawer()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center text-xs">✕</button>
+      </div>
+      <div class="flex justify-around bg-black/35 p-2 rounded-xl mb-2.5 border border-white/10">
+        <button onclick="sendQuickChat('😎')" class="text-2xl hover:scale-125 transition">😎</button>
+        <button onclick="sendQuickChat('🔥')" class="text-2xl hover:scale-125 transition">🔥</button>
+        <button onclick="sendQuickChat('👏')" class="text-2xl hover:scale-125 transition">👏</button>
+        <button onclick="sendQuickChat('🤔')" class="text-2xl hover:scale-125 transition">🤔</button>
+        <button onclick="sendQuickChat('⚡')" class="text-2xl hover:scale-125 transition">⚡</button>
+        <button onclick="sendQuickChat('🤝')" class="text-2xl hover:scale-125 transition">🤝</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 mb-3 text-xs">
+        <button onclick="sendQuickChat('حرکت قشنگی بود! 👏')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">حرکت قشنگی بود! 👏</button>
+        <button onclick="sendQuickChat('زود باش وقتت داره تموم میشه ⏳')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">زود باش وقتت تموم شد ⏳</button>
+        <button onclick="sendQuickChat('مراقب شاهت باش! 👑')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">مراقب شاهت باش! 👑</button>
+        <button onclick="sendQuickChat('بازی خوبی بود 🤝')" class="bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 rounded-xl p-2 text-right font-bold text-white">بازی خوبی بود 🤝</button>
+      </div>
+      <div id="match-chat-log" class="bg-black/45 border border-white/10 rounded-xl p-2.5 h-32 overflow-y-auto space-y-1.5 text-xs mb-2.5"></div>
+      <div class="flex gap-1.5">
+        <input id="custom-chat-inp" type="text" maxlength="60" placeholder="پیام خود را بنویسید..." onkeydown="if(event.key==='Enter')sendCustomChat()" class="flex-1 bg-black/50 border border-purple-500/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400">
+        <button onclick="sendCustomChat()" class="unity-btn gold px-4">ارسال</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- مدال صف -->
+  <div class="modal-backdrop" id="queue-modal">
+    <div class="unity-modal-card text-center">
+      <div class="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+      <div class="font-black text-base text-yellow-300">در حال جستجوی حریف آنلاین...</div>
+      <div class="text-xs text-purple-200 mt-1 mb-4">ورودی ۲ 💎 بلک جم • جایزه برنده ۴ 💎 بلک جم</div>
+      <button class="unity-btn red w-full" onclick="cancelOnlineQueue()">انصراف و بازگشت</button>
+    </div>
+  </div>
+
+  <!-- مدال ارتقاء سرباز -->
+  <div class="modal-backdrop" id="promo-modal">
+    <div class="unity-modal-card text-center">
+      <div class="font-black text-base text-yellow-300 mb-3">👑 ارتقاء سرباز به مهره جدید</div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button class="unity-btn gold py-3" onclick="completePromotion('q')">♕ وزیر</button>
+        <button class="unity-btn blue py-3" onclick="completePromotion('r')">♖ رخ</button>
+        <button class="unity-btn purple py-3" onclick="completePromotion('b')">♗ فیل</button>
+        <button class="unity-btn green py-3" onclick="completePromotion('n')">♘ اسب</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- مدال پایان بازی -->
+  <div class="modal-backdrop" id="end-modal">
+    <div class="unity-modal-card text-center">
+      <div class="text-5xl mb-2" id="end-icon">🏆</div>
+      <div class="font-black text-lg text-yellow-300" id="end-title">پیروزی!</div>
+      <div class="text-xs text-purple-200 mt-1" id="end-reason">کیش و مات</div>
+      <div class="my-3 p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-black text-sm" id="end-prize">+۴ 💎 بلک جم</div>
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button class="unity-btn gold" onclick="rematchGame()">🔄 بازی مجدد</button>
+        <button class="unity-btn blue" onclick="closeEndModal(); openLobbyModal();">⚙️ تغییر حالت</button>
+      </div>
+      <div class="grid grid-cols-1 gap-2 mt-2">
+        <button class="unity-btn red" onclick="goBackToApp()">✕ بازگشت به اپ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================================
+       ========= 1. STATE & SOUND SYNTHESIS =======================================
+       ============================================================================ */
+    const state = {
+      gems: 0,
+      mode: 'bot',
+      botDiff: 2,
+      myColor: 'w',
+      turn: 'w',
+      board: [],
+      selected: null,
+      legalMoves: [],
+      lastMove: null,
+      castling: { wK: true, wQ: true, bK: true, bQ: true },
+      enPassant: null,
+      capturedByW: [],
+      capturedByB: [],
+      clocks: { w: 300, b: 300 },
+      timerId: null,
+      queueTimer: null,
+      gameOver: false,
+      pendingPromo: null,
+      themeIdx: 0,
+      camPresetIdx: 0,
+      sessionId: null
+    };
+
+    let _audioCtx = null;
+    function playSound(kind) {
+      try {
+        if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (_audioCtx.state === 'suspended') _audioCtx.resume();
+        const now = _audioCtx.currentTime;
+        const osc = _audioCtx.createOscillator();
+        const gain = _audioCtx.createGain();
+        osc.connect(gain); gain.connect(_audioCtx.destination);
+        if (kind === 'move') {
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(150, now + 0.065);
+          gain.gain.setValueAtTime(0.16, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.065);
+          osc.start(now); osc.stop(now + 0.07);
+        } else if (kind === 'capture') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
+          gain.gain.setValueAtTime(0.28, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
+          osc.start(now); osc.stop(now + 0.13);
+        } else if (kind === 'check') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.setValueAtTime(690, now + 0.08);
+          gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.22);
+          osc.start(now); osc.stop(now + 0.23);
+        } else if (kind === 'chat') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(580, now);
+          osc.frequency.exponentialRampToValueAtTime(860, now + 0.09);
+          gain.gain.setValueAtTime(0.14, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.09);
+          osc.start(now); osc.stop(now + 0.095);
+        }
+      } catch (_) {}
+    }
+
+    /* ============================================================================
+       ========= 2. NETWORKING — پلِ بلک‌بورد به سرورِ واقعی ========================
+       ============================================================================ */
+    const Net = {
+      ws: null,
+      token: null,
+      user: null,
+      connected: false,
+      queue: [],
+      listeners: {},
+      on(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+      emit(type, payload) { (this.listeners[type] || []).forEach(f => { try { f(payload); } catch (e) { console.error(e); } }); },
+      _readToken() {
+        const m = document.cookie.match(/(?:^|;)\s*bb_token=([^;]+)/);
+        if (m) return decodeURIComponent(m[1]);
+        try { return localStorage.getItem('bb_token') || localStorage.getItem('bb_bb_token') || null; } catch (_) { return null; }
+      },
+      connect() {
+        this.token = this._readToken();
+        if (!this.token) { this.emit('auth_fail', { error: 'no token' }); return; }
+        const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+        const ws = new WebSocket(url);
+        this.ws = ws;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: 'auth', payload: { token: this.token, view: 'chess' } }));
+        };
+        ws.onmessage = ev => {
+          let d; try { d = JSON.parse(ev.data); } catch (_) { return; }
+          if (d.type === 'auth_success') {
+            this.connected = true; this.user = d.payload.user || null;
+            if (this.user) state.gems = Number(this.user.gems || 0);
+            updateGemUI();
+            this.emit('auth_success', d.payload);
+            this.queue.splice(0).forEach(m => ws.send(JSON.stringify(m)));
+            return;
+          }
+          if (d.type === 'auth_fail') { this.emit('auth_fail', d.payload); return; }
+          this.emit(d.type, d.payload);
+        };
+        ws.onclose = () => { this.connected = false; this.emit('close', {}); };
+        ws.onerror = () => { this.emit('error', {}); };
+      },
+      send(type, payload) {
+        const m = { type, payload: payload || {} };
+        if (this.ws && this.ws.readyState === 1 && this.connected) this.ws.send(JSON.stringify(m));
+        else if (this.ws) this.queue.push(m);
+      }
+    };
+
+    function updateGemUI() {
+      const el = document.getElementById('my-gems-badge');
+      if (el) el.textContent = (Number(state.gems || 0)).toLocaleString('fa-IR') + ' 💎';
+    }
+    function goBackToApp() { try { history.back(); } catch (_) { window.location.href = '/'; } }
+
+    /* ============================================================================
+       ========= 3. THREE.JS 3D ENGINE ============================================
+       ============================================================================ */
+    const gfx = {
+      ready: false, scene: null, camera: null, renderer: null,
+      boardGroup: null, piecesGroup: null, highlightsGroup: null,
+      tileMeshes: [], pieceMeshes: {},
+      lightTileMat: null, darkTileMat: null, frameMat: null,
+      geoCache: {}, matCache: {}, needsRender: true, animatingPiece: null,
+      baseRadius: 21.5, minRadius: 13, maxRadius: 33,
+      spherical: { radius: 21.5, phi: 0.72, theta: 0 },
+      targetSpherical: { radius: 21.5, phi: 0.72, theta: 0 },
+      pointerDown: false, dragMoved: false, startX: 0, startY: 0, pinchDist: 0
+    };
+
+    const BOARD_THEMES_3D = [
+      { name: 'پوسته سلطنتی', light: 0xf3e8ff, dark: 0x5b21b6, frame: 0x240b4c },
+      { name: 'پوسته چوبی',   light: 0xfef3c7, dark: 0x92400e, frame: 0x451a03 },
+      { name: 'پوسته زمردی',  light: 0xd1fae5, dark: 0x065f46, frame: 0x022c22 }
+    ];
+
+    function requestRender() { gfx.needsRender = true; }
+    function boardToWorld(r, c) { return { x: c - 3.5, z: r - 3.5 }; }
+
+    function makeCoordPlane(text) {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 38px Tahoma, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 32, 32);
+      const tex = new THREE.CanvasTexture(cv);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.38), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      return mesh;
+    }
+
+    function init3DEngine() {
+      if (gfx.ready) return;
+      const container = document.getElementById('webgl-container');
+      const w = container.clientWidth || 360, h = container.clientHeight || 360;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      container.innerHTML = ''; container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const mainLight = new THREE.DirectionalLight(0xfff4d6, 1.25);
+      mainLight.position.set(6, 14, 9); scene.add(mainLight);
+      const rimLight = new THREE.DirectionalLight(0xa855f7, 0.65);
+      rimLight.position.set(-8, 9, -8); scene.add(rimLight);
+
+      const boardGroup = new THREE.Group();
+      const piecesGroup = new THREE.Group();
+      const highlightsGroup = new THREE.Group();
+      /* ۱.۱۵ به‌جای ۱.۳۲: تخته دیگر به لبهٔ کادر نمی‌چسبد و روی گوشی حاشیهٔ نفس‌کش دارد. */
+      boardGroup.scale.set(1.15, 1.15, 1.15);
+      piecesGroup.scale.set(1.15, 1.15, 1.15);
+      highlightsGroup.scale.set(1.15, 1.15, 1.15);
+      scene.add(boardGroup, piecesGroup, highlightsGroup);
+
+      const th = BOARD_THEMES_3D[0];
+      gfx.lightTileMat = new THREE.MeshStandardMaterial({ color: th.light, roughness: 0.28, metalness: 0.08 });
+      gfx.darkTileMat  = new THREE.MeshStandardMaterial({ color: th.dark,  roughness: 0.36, metalness: 0.15 });
+      gfx.frameMat     = new THREE.MeshStandardMaterial({ color: th.frame, roughness: 0.45, metalness: 0.3 });
+      const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.8 });
+
+      const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.36, 9.1), gfx.frameMat);
+      frameMesh.position.y = -0.2; boardGroup.add(frameMesh);
+      const trimMesh = new THREE.Mesh(new THREE.BoxGeometry(8.28, 0.18, 8.28), goldTrimMat);
+      trimMesh.position.y = -0.05; boardGroup.add(trimMesh);
+
+      const tileGeo = new THREE.BoxGeometry(1, 0.14, 1);
+      gfx.tileMeshes = [];
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const isLight = (r + c) % 2 === 0;
+        const tile = new THREE.Mesh(tileGeo, isLight ? gfx.lightTileMat : gfx.darkTileMat);
+        const pos = boardToWorld(r, c);
+        tile.position.set(pos.x, 0, pos.z);
+        tile.userData = { r, c };
+        boardGroup.add(tile); gfx.tileMeshes.push(tile);
+      }
+
+      const files = ['a','b','c','d','e','f','g','h'], ranks = ['8','7','6','5','4','3','2','1'];
+      for (let i = 0; i < 8; i++) {
+        const fLabel = makeCoordPlane(files[i]); fLabel.position.set(i - 3.5, 0.01, 4.26); boardGroup.add(fLabel);
+        const rLabel = makeCoordPlane(ranks[i]); rLabel.position.set(-4.26, 0.01, i - 3.5); boardGroup.add(rLabel);
+      }
+
+      gfx.matCache.wBody = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.22, metalness: 0.18 });
+      gfx.matCache.bBody = new THREE.MeshStandardMaterial({ color: 0x1e1b38, roughness: 0.28, metalness: 0.35 });
+      gfx.matCache.wTrim = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.82 });
+      gfx.matCache.bTrim = new THREE.MeshStandardMaterial({ color: 0xc084fc, roughness: 0.25, metalness: 0.78 });
+      gfx.matCache.shadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34 });
+
+      gfx.scene = scene; gfx.camera = camera; gfx.renderer = renderer;
+      gfx.boardGroup = boardGroup; gfx.piecesGroup = piecesGroup; gfx.highlightsGroup = highlightsGroup;
+      gfx.ready = true;
+
+      bind3DEvents(renderer.domElement);
+      window.addEventListener('resize', onResize3D);
+
+      function renderLoop() {
+        requestAnimationFrame(renderLoop);
+        const dTheta = gfx.targetSpherical.theta - gfx.spherical.theta;
+        const dPhi   = gfx.targetSpherical.phi   - gfx.spherical.phi;
+        const dRad   = gfx.targetSpherical.radius - gfx.spherical.radius;
+        if (Math.abs(dTheta) > 0.001 || Math.abs(dPhi) > 0.001 || Math.abs(dRad) > 0.001) {
+          gfx.spherical.theta += dTheta * 0.18;
+          gfx.spherical.phi   += dPhi * 0.18;
+          gfx.spherical.radius += dRad * 0.18;
+          updateCameraPosition(); gfx.needsRender = true;
+        }
+        if (gfx.animatingPiece) {
+          const ap = gfx.animatingPiece;
+          const t = Math.min(1, (performance.now() - ap.startTime) / ap.duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          ap.mesh.position.x = ap.fromPos.x + (ap.toPos.x - ap.fromPos.x) * ease;
+          ap.mesh.position.z = ap.fromPos.z + (ap.toPos.z - ap.fromPos.z) * ease;
+          ap.mesh.position.y = 0.07 + Math.sin(ease * Math.PI) * 0.65;
+          gfx.needsRender = true;
+          if (t >= 1) { ap.mesh.position.set(ap.toPos.x, 0.07, ap.toPos.z); gfx.animatingPiece = null; }
+        }
+        if (gfx.needsRender) { gfx.renderer.render(gfx.scene, gfx.camera); gfx.needsRender = false; }
+      }
+      updateCameraPosition();
+      renderLoop();
+    }
+
+    function updateCameraPosition() {
+      if (!gfx.camera) return;
+      const container = document.getElementById('webgl-container');
+      const aspect = (container.clientWidth || 360) / (container.clientHeight || 360);
+      const { radius, phi, theta } = gfx.spherical;
+      const halfFov = gfx.camera.fov * Math.PI / 360;
+      const effectiveRadius = radius * Math.sin(halfFov) / Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, aspect)));
+      gfx.camera.position.x = effectiveRadius * Math.sin(phi) * Math.sin(theta);
+      gfx.camera.position.y = effectiveRadius * Math.cos(phi);
+      gfx.camera.position.z = effectiveRadius * Math.sin(phi) * Math.cos(theta);
+      gfx.camera.lookAt(0, 0, 0.12);
+    }
+
+    function setZoomRadius(newRadius) {
+      gfx.targetSpherical.radius = Math.max(gfx.minRadius, Math.min(gfx.maxRadius, newRadius));
+      const pct = Math.round((gfx.baseRadius / gfx.targetSpherical.radius) * 100);
+      const lbl = document.getElementById('zoom-pct-lbl');
+      if (lbl) lbl.innerText = pct + '%';
+      requestRender();
+    }
+    function adjustZoom(delta) { setZoomRadius(gfx.targetSpherical.radius + delta); }
+    function resetZoom() { setZoomRadius(gfx.baseRadius); }
+    function onResize3D() {
+      if (!gfx.ready) return;
+      const container = document.getElementById('webgl-container');
+      const w = container.clientWidth || 360, h = container.clientHeight || 360;
+      gfx.camera.aspect = w / h;
+      gfx.camera.updateProjectionMatrix();
+      gfx.renderer.setSize(w, h);
+      updateCameraPosition(); requestRender();
+    }
+
+    function getLatheGeometry(type) {
+      if (gfx.geoCache[type]) return gfx.geoCache[type];
+      let pts = [];
+      if (type === 'p') pts = [[0,0],[0.34,0],[0.32,0.08],[0.24,0.14],[0.14,0.42],[0.22,0.48],[0.01,0.52]];
+      else if (type === 'r') pts = [[0,0],[0.36,0],[0.34,0.1],[0.24,0.18],[0.22,0.62],[0.29,0.68],[0.29,0.82],[0.01,0.82]];
+      else if (type === 'n') pts = [[0,0],[0.36,0],[0.34,0.1],[0.24,0.18],[0.18,0.42],[0.01,0.44]];
+      else if (type === 'b') pts = [[0,0],[0.36,0],[0.34,0.1],[0.22,0.18],[0.15,0.52],[0.24,0.7],[0.16,0.9],[0.01,0.96]];
+      else if (type === 'q') pts = [[0,0],[0.38,0],[0.36,0.1],[0.24,0.2],[0.16,0.62],[0.28,0.88],[0.22,1.02],[0.01,1.05]];
+      else if (type === 'k') pts = [[0,0],[0.39,0],[0.37,0.1],[0.25,0.2],[0.17,0.66],[0.29,0.92],[0.24,1.08],[0.01,1.12]];
+      const vecs = pts.map(([x, y]) => new THREE.Vector2(x, y));
+      const geo = new THREE.LatheGeometry(vecs, 20);
+      gfx.geoCache[type] = geo;
+      return geo;
+    }
+
+    function createPieceMesh3D(type, color) {
+      const group = new THREE.Group();
+      const bodyMat = color === 'w' ? gfx.matCache.wBody : gfx.matCache.bBody;
+      const trimMat = color === 'w' ? gfx.matCache.wTrim : gfx.matCache.bTrim;
+      if (!gfx.geoCache.shadow) gfx.geoCache.shadow = new THREE.CircleGeometry(0.39, 18);
+      const shadow = new THREE.Mesh(gfx.geoCache.shadow, gfx.matCache.shadow);
+      shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.01; group.add(shadow);
+      const lathe = new THREE.Mesh(getLatheGeometry(type), bodyMat); group.add(lathe);
+      if (!gfx.geoCache.ring) gfx.geoCache.ring = new THREE.TorusGeometry(0.28, 0.025, 8, 20);
+      const ring = new THREE.Mesh(gfx.geoCache.ring, trimMat);
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.14; group.add(ring);
+      if (type === 'p') {
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), bodyMat);
+        head.position.y = 0.66; group.add(head);
+      } else if (type === 'n') {
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.28), bodyMat);
+        neck.position.set(0, 0.58, 0); neck.rotation.x = 0.25;
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.36), bodyMat);
+        snout.position.set(0, 0.72, 0.12); snout.rotation.x = 0.35;
+        const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.12), trimMat);
+        mane.position.set(0, 0.64, -0.14);
+        group.add(neck, snout, mane);
+        group.rotation.y = color === 'w' ? Math.PI : 0;
+      } else if (type === 'b') {
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), trimMat);
+        tip.position.y = 1.02; group.add(tip);
+      } else if (type === 'q') {
+        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 20), trimMat);
+        crown.rotation.x = Math.PI / 2; crown.position.y = 1.0;
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), trimMat);
+        orb.position.y = 1.12; group.add(crown, orb);
+      } else if (type === 'k') {
+        const vCross = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), trimMat);
+        vCross.position.y = 1.24;
+        const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.07), trimMat);
+        hCross.position.y = 1.26; group.add(vCross, hCross);
+      }
+      return group;
+    }
+
+    function sync3DPieces(animatedMove = null) {
+      if (!gfx.ready) return;
+      while (gfx.piecesGroup.children.length) gfx.piecesGroup.remove(gfx.piecesGroup.children[0]);
+      gfx.pieceMeshes = {};
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = state.board[r][c];
+        if (!p) continue;
+        const mesh = createPieceMesh3D(p.t, p.c);
+        const worldPos = boardToWorld(r, c);
+        mesh.position.set(worldPos.x, 0.07, worldPos.z);
+        mesh.userData = { r, c };
+        mesh.traverse(child => { child.userData = { r, c }; });
+        gfx.piecesGroup.add(mesh);
+        gfx.pieceMeshes[`${r}_${c}`] = mesh;
+        if (animatedMove && animatedMove.toR === r && animatedMove.toC === c) {
+          const fromPos = boardToWorld(animatedMove.fromR, animatedMove.fromC);
+          mesh.position.set(fromPos.x, 0.07, fromPos.z);
+          gfx.animatingPiece = { mesh, fromPos, toPos: worldPos, startTime: performance.now(), duration: 240 };
+        }
+      }
+      sync3DHighlights();
+      requestRender();
+    }
+
+    function sync3DHighlights() {
+      if (!gfx.ready) return;
+      while (gfx.highlightsGroup.children.length) gfx.highlightsGroup.remove(gfx.highlightsGroup.children[0]);
+      if (state.lastMove) {
+        for (const sq of [{ r: state.lastMove.fromR, c: state.lastMove.fromC }, { r: state.lastMove.toR, c: state.lastMove.toC }]) {
+          const pos = boardToWorld(sq.r, sq.c);
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 }));
+          m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.08, pos.z);
+          gfx.highlightsGroup.add(m);
+        }
+      }
+      if (state.selected) {
+        const pos = boardToWorld(state.selected.r, state.selected.c);
+        const sel = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }));
+        sel.rotation.x = -Math.PI / 2; sel.position.set(pos.x, 0.09, pos.z);
+        gfx.highlightsGroup.add(sel);
+      }
+      if (isKingInCheck(state.board, state.turn)) {
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const p = state.board[r][c];
+          if (p && p.t === 'k' && p.c === state.turn) {
+            const pos = boardToWorld(r, c);
+            const chk = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24),
+              new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.65 }));
+            chk.rotation.x = -Math.PI / 2; chk.position.set(pos.x, 0.085, pos.z);
+            gfx.highlightsGroup.add(chk);
+          }
+        }
+      }
+      for (const mv of state.legalMoves) {
+        const pos = boardToWorld(mv.toR, mv.toC);
+        const isCap = !!state.board[mv.toR][mv.toC] || mv.enPassant;
+        const geo = isCap ? new THREE.RingGeometry(0.32, 0.45, 24) : new THREE.CircleGeometry(0.18, 20);
+        const mat = new THREE.MeshBasicMaterial({ color: isCap ? 0xf43f5e : 0x4ade80, side: THREE.DoubleSide });
+        const indicator = new THREE.Mesh(geo, mat);
+        indicator.rotation.x = -Math.PI / 2; indicator.position.set(pos.x, 0.095, pos.z);
+        indicator.userData = { r: mv.toR, c: mv.toC };
+        gfx.highlightsGroup.add(indicator);
+      }
+      requestRender();
+    }
+
+    function bind3DEvents(domEl) {
+      domEl.addEventListener('pointerdown', e => {
+        gfx.pointerDown = true; gfx.dragMoved = false;
+        gfx.startX = e.clientX; gfx.startY = e.clientY;
+      });
+      window.addEventListener('pointermove', e => {
+        if (!gfx.pointerDown) return;
+        const dx = e.clientX - gfx.startX, dy = e.clientY - gfx.startY;
+        if (Math.hypot(dx, dy) > 6) gfx.dragMoved = true;
+        if (gfx.dragMoved) {
+          gfx.targetSpherical.theta -= dx * 0.0075;
+          gfx.targetSpherical.phi = Math.max(0.25, Math.min(1.22, gfx.targetSpherical.phi - dy * 0.006));
+          gfx.startX = e.clientX; gfx.startY = e.clientY;
+          requestRender();
+        }
+      });
+      window.addEventListener('pointerup', e => {
+        if (!gfx.pointerDown) return;
+        gfx.pointerDown = false;
+        if (!gfx.dragMoved && e.target === domEl) handle3DBoardTap(e);
+      });
+      domEl.addEventListener('wheel', e => { e.preventDefault(); adjustZoom(e.deltaY * 0.0045); }, { passive: false });
+      domEl.addEventListener('touchstart', e => {
+        if (e.touches && e.touches.length === 2) {
+          gfx.pointerDown = false; gfx.dragMoved = true;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          gfx.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+      domEl.addEventListener('touchmove', e => {
+        if (e.touches && e.touches.length === 2 && gfx.pinchDist > 0) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const diff = gfx.pinchDist - dist;
+          gfx.pinchDist = dist;
+          adjustZoom(diff * 0.022);
+        }
+      }, { passive: false });
+      domEl.addEventListener('touchend', e => {
+        if (!e.touches || e.touches.length < 2) gfx.pinchDist = 0;
+      }, { passive: true });
+    }
+
+    function handle3DBoardTap(e) {
+      if (state.gameOver || state.turn !== state.myColor) return;
+      const rect = gfx.renderer.domElement.getBoundingClientRect();
+      const mouse = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(mouse, gfx.camera);
+      const targets = [...gfx.piecesGroup.children, ...gfx.tileMeshes];
+      const intersects = raycaster.intersectObjects(targets, true);
+      if (!intersects.length) return;
+      let hit = null;
+      for (const item of intersects) {
+        if (item.object && item.object.userData && typeof item.object.userData.r === 'number') {
+          hit = item.object.userData; break;
+        }
+      }
+      if (hit) onCellClick(hit.r, hit.c);
+    }
+
+    function cycleCameraPreset() {
+      const presets = [
+        { name: 'نمای ۳بعدی', phi: 0.72, theta: 0, radius: 7.4 },
+        { name: 'نمای بالا',  phi: 0.22, theta: 0, radius: 7.1 },
+        { name: 'نمای سینمایی', phi: 0.92, theta: 0.38, radius: 7.2 }
+      ];
+      state.camPresetIdx = (state.camPresetIdx + 1) % presets.length;
+      const p = presets[state.camPresetIdx];
+      gfx.targetSpherical.phi = p.phi; gfx.targetSpherical.theta = p.theta;
+      setZoomRadius(p.radius);
+      document.getElementById('cam-preset-txt').innerText = p.name;
+      requestRender();
+    }
+
+    /* ============================================================================
+       ========= 4. CHESS LOGIC ===================================================
+       ============================================================================ */
+    const SQ = i => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
+    const rc = s => ({ r: 8 - Number(s[1]), c: 'abcdefgh'.indexOf(s[0]) });
+
+    function createInitialBoard() {
+      return [
+        [ {t:'r',c:'b'}, {t:'n',c:'b'}, {t:'b',c:'b'}, {t:'q',c:'b'}, {t:'k',c:'b'}, {t:'b',c:'b'}, {t:'n',c:'b'}, {t:'r',c:'b'} ],
+        [ {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'}, {t:'p',c:'b'} ],
+        [ null, null, null, null, null, null, null, null ],
+        [ null, null, null, null, null, null, null, null ],
+        [ null, null, null, null, null, null, null, null ],
+        [ null, null, null, null, null, null, null, null ],
+        [ {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'}, {t:'p',c:'w'} ],
+        [ {t:'r',c:'w'}, {t:'n',c:'w'}, {t:'b',c:'w'}, {t:'q',c:'w'}, {t:'k',c:'w'}, {t:'b',c:'w'}, {t:'n',c:'w'}, {t:'r',c:'w'} ]
+      ];
+    }
+
+    function setAvatar(el, p) {
+      if (!el) return;
+      const url = p && p.avatar ? p.avatar : '';
+      const initial = p && p.username ? String(p.username).trim().charAt(0) : '?';
+      el.innerHTML = url ? `<img src="${url}" alt="" onerror="this.parentElement.textContent='${initial}'">` : initial;
+    }
+
+    function initGame(opts = {}) {
+      state.mode = opts.mode || state.mode;
+      state.botDiff = opts.botDiff || state.botDiff;
+      state.myColor = opts.color || 'w';
+      state.turn = 'w';
+      state.board = createInitialBoard();
+      state.selected = null; state.legalMoves = []; state.lastMove = null;
+      state.castling = { wK: true, wQ: true, bK: true, bQ: true };
+      state.enPassant = null; state.capturedByW = []; state.capturedByB = [];
+      state.clocks = { w: 600, b: 600 };
+      state.gameOver = false; state.sessionId = opts.sessionId || null;
+
+      const opp = opts.opponent || {};
+      document.getElementById('name-opp').innerText = opp.username || (state.mode === 'online' ? 'حریف' : 'ربات استاد');
+      setAvatar(document.getElementById('av-opp'), opp.username ? opp : null);
+      if (!opp.username) document.getElementById('av-opp').textContent = '🤖';
+      document.getElementById('lvl-opp').innerText = 'Lvl ' + (opp.level || (state.botDiff * 10));
+      document.getElementById('match-mode-label').innerText = state.mode === 'online'
+        ? '⚔️ مسابقه آنلاین (جایزه ۴ 💎)'
+        : `🤖 ربات ۳بعدی (${state.botDiff === 1 ? 'ساده' : state.botDiff === 2 ? 'متوسط' : 'استاد بزرگ'})`;
+
+      const me = Net.user || {};
+      document.getElementById('name-me').innerText = me.username ? (me.username + ' (شما)') : 'شما';
+      setAvatar(document.getElementById('av-me'), me.username ? me : null);
+      document.getElementById('lvl-me').innerText = 'Lvl ' + (me.level || 1);
+
+      init3DEngine();
+      updateGemUI();
+      sync3DPieces();
+      updateHUD();
+
+      if (state.timerId) clearInterval(state.timerId);
+      state.timerId = setInterval(() => {
+        if (state.gameOver) return;
+        // در حالتِ آنلاین ساعتِ معتبر را سرور می‌فرستد؛ این‌جا فقط برای بات محلی می‌شماریم.
+        if (state.mode === 'online') return;
+        state.clocks[state.turn] = Math.max(0, state.clocks[state.turn] - 1);
+        updateHUD();
+        if (state.clocks[state.turn] <= 0) endMatch(state.turn === 'w' ? 'b' : 'w', 'اتمام زمان بازی!');
+      }, 1000);
+    }
+
+    function updateHUD() {
+      const isMyTurn = state.turn === state.myColor;
+      document.getElementById('box-me').classList.toggle('active-turn', isMyTurn);
+      document.getElementById('box-opp').classList.toggle('active-turn', !isMyTurn);
+      document.getElementById('turn-indicator').innerText = isMyTurn ? '🟢 نوبت شما' : '⏳ نوبت حریف';
+      const fmt = s => `${Math.floor(s/60)<10?'0':''}${Math.floor(s/60)}:${(s%60)<10?'0':''}${s%60}`;
+      document.getElementById('clock-me').innerText = fmt(state.clocks[state.myColor]);
+      const oppC = state.myColor === 'w' ? 'b' : 'w';
+      document.getElementById('clock-opp').innerText = fmt(state.clocks[oppC]);
+      const sym = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+      document.getElementById('cap-me').innerText = state.capturedByW.map(t => sym[t] || '').join('');
+      document.getElementById('cap-opp').innerText = state.capturedByB.map(t => sym[t] || '').join('');
+      const inChk = isKingInCheck(state.board, state.turn);
+      document.getElementById('check-banner').classList.toggle('hidden', !inChk);
+    }
+
+    function onCellClick(r, c) {
+      if (state.gameOver || state.turn !== state.myColor) return;
+      const move = state.legalMoves.find(m => m.toR === r && m.toC === c);
+      if (move) {
+        const moving = state.board[move.fromR][move.fromC];
+        if (moving && moving.t === 'p' && (r === 0 || r === 7)) {
+          state.pendingPromo = move;
+          document.getElementById('promo-modal').classList.add('active');
+          return;
+        }
+        submitMove(move);
+        return;
+      }
+      const clickedPiece = state.board[r][c];
+      if (clickedPiece && clickedPiece.c === state.myColor) {
+        state.selected = { r, c };
+        state.legalMoves = getLegalMoves(state.board, r, c, state.castling, state.enPassant);
+        playSound('move');
+      } else {
+        state.selected = null; state.legalMoves = [];
+      }
+      sync3DHighlights();
+    }
+
+    function completePromotion(type) {
+      document.getElementById('promo-modal').classList.remove('active');
+      if (!state.pendingPromo) return;
+      const move = { ...state.pendingPromo, promotion: type };
+      state.pendingPromo = null;
+      submitMove(move);
+    }
+
+    function submitMove(move) {
+      if (state.mode === 'online') {
+        // آنلاین: سرورِ authoritative است — فقط درخواست می‌فرستیم و تخته را دست نمی‌زنیم.
+        // وقتی سرور تأیید کند پیامِ 'chess-move' برای هر دو سوکت برمی‌گردد و همانجا اعمالش می‌کنیم.
+        Net.send('chess-move', { from: SQ(move.fromR * 8 + move.fromC), to: SQ(move.toR * 8 + move.toC), promotion: move.promotion || 'q' });
+        state.selected = null; state.legalMoves = [];
+        sync3DHighlights();
+      } else {
+        applyMoveToState(move);
+      }
+    }
+
+    function applyMoveToState(move) {
+      const p = state.board[move.fromR][move.fromC];
+      if (!p) return;
+      const captured = state.board[move.toR][move.toC] || (move.enPassant ? state.board[move.fromR][move.toC] : null);
+      if (captured) {
+        if (p.c === 'w') state.capturedByW.push(captured.t); else state.capturedByB.push(captured.t);
+      }
+      if (p.t === 'k') {
+        if (p.c === 'w') { state.castling.wK = false; state.castling.wQ = false; }
+        else { state.castling.bK = false; state.castling.bQ = false; }
+      }
+      if (p.t === 'r') {
+        if (move.fromR === 7 && move.fromC === 0) state.castling.wQ = false;
+        if (move.fromR === 7 && move.fromC === 7) state.castling.wK = false;
+        if (move.fromR === 0 && move.fromC === 0) state.castling.bQ = false;
+        if (move.fromR === 0 && move.fromC === 7) state.castling.bK = false;
+      }
+      state.enPassant = move.doubleStep ? { r: (move.fromR + move.toR) / 2, c: move.fromC } : null;
+      state.board = simulateBoard(state.board, move);
+      state.lastMove = move;
+      state.selected = null; state.legalMoves = [];
+      state.turn = state.turn === 'w' ? 'b' : 'w';
+      const inChk = isKingInCheck(state.board, state.turn);
+      playSound(inChk ? 'check' : captured ? 'capture' : 'move');
+      sync3DPieces(move);
+      updateHUD();
+
+      const nextMoves = getAllLegalMoves(state.board, state.turn, state.castling, state.enPassant);
+      if (!nextMoves.length) {
+        // در حالتِ آنلاین نتیجه را سرور اعلام می‌کند؛ محاسبهٔ محلی فقط برای بات است.
+        if (state.mode === 'bot') {
+          if (inChk) endMatch(state.turn === 'w' ? 'b' : 'w', 'کیش و مات!');
+          else endMatch('draw', 'پات (تساوی قوانین فیده)');
+        }
+        return;
+      }
+      if (state.mode === 'bot' && state.turn === 'b' && !state.gameOver) {
+        setTimeout(runOpponentTurn, 460);
+      }
+    }
+
+    function cloneBoard(b) { return b.map(r => r.map(c => (c ? { ...c } : null))); }
+
+    function getPseudoMoves(board, r, c, castling, ep) {
+      const p = board[r][c];
+      if (!p) return [];
+      const moves = [];
+      const col = p.c, opp = col === 'w' ? 'b' : 'w';
+      const inB = (rr, cc) => rr >= 0 && rr < 8 && cc >= 0 && cc < 8;
+      if (p.t === 'p') {
+        const dir = col === 'w' ? -1 : 1;
+        const startR = col === 'w' ? 6 : 1;
+        if (inB(r + dir, c) && !board[r + dir][c]) {
+          moves.push({ fromR: r, fromC: c, toR: r + dir, toC: c });
+          if (r === startR && !board[r + 2 * dir][c]) moves.push({ fromR: r, fromC: c, toR: r + 2 * dir, toC: c, doubleStep: true });
+        }
+        for (const dc of [-1, 1]) {
+          const nr = r + dir, nc = c + dc;
+          if (!inB(nr, nc)) continue;
+          if (board[nr][nc] && board[nr][nc].c === opp) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+          else if (ep && ep.r === nr && ep.c === nc) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, enPassant: true });
+        }
+      } else if (p.t === 'n') {
+        for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].c === opp)) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+        }
+      } else if (p.t === 'b' || p.t === 'r' || p.t === 'q') {
+        const dirs = [];
+        if (p.t !== 'b') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+        if (p.t !== 'r') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+        for (const [dr, dc] of dirs) {
+          let nr = r + dr, nc = c + dc;
+          while (inB(nr, nc)) {
+            if (!board[nr][nc]) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+            else {
+              if (board[nr][nc].c === opp) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+              break;
+            }
+            nr += dr; nc += dc;
+          }
+        }
+      } else if (p.t === 'k') {
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nr = r + dr, nc = c + dc;
+          if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].c === opp)) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+        }
+        const home = col === 'w' ? 7 : 0;
+        if (r === home && c === 4 && castling) {
+          const ck = col === 'w' ? castling.wK : castling.bK;
+          const cq = col === 'w' ? castling.wQ : castling.bQ;
+          if (ck && !board[home][5] && !board[home][6] && board[home][7] && board[home][7].t === 'r') moves.push({ fromR: home, fromC: 4, toR: home, toC: 6, castle: 'K' });
+          if (cq && !board[home][3] && !board[home][2] && !board[home][1] && board[home][0] && board[home][0].t === 'r') moves.push({ fromR: home, fromC: 4, toR: home, toC: 2, castle: 'Q' });
+        }
+      }
+      return moves;
+    }
+
+    function isSquareAttacked(board, tr, tc, byCol) {
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p.c !== byCol) continue;
+        if (p.t === 'p') {
+          const dir = byCol === 'w' ? -1 : 1;
+          if (r + dir === tr && Math.abs(c - tc) === 1) return true;
+        } else if (getPseudoMoves(board, r, c, null, null).some(m => m.toR === tr && m.toC === tc)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isKingInCheck(board, col) {
+      let kr = -1, kc = -1;
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        if (board[r][c] && board[r][c].t === 'k' && board[r][c].c === col) { kr = r; kc = c; break; }
+      }
+      if (kr === -1) return true;
+      return isSquareAttacked(board, kr, kc, col === 'w' ? 'b' : 'w');
+    }
+
+    function simulateBoard(board, m) {
+      const b = cloneBoard(board);
+      const p = b[m.fromR][m.fromC];
+      if (!p) return b;
+      b[m.fromR][m.fromC] = null;
+      if (m.enPassant) b[m.fromR][m.toC] = null;
+      if (m.castle === 'K') { b[m.fromR][5] = b[m.fromR][7]; b[m.fromR][7] = null; }
+      else if (m.castle === 'Q') { b[m.fromR][3] = b[m.fromR][0]; b[m.fromR][0] = null; }
+      b[m.toR][m.toC] = m.promotion ? { t: m.promotion, c: p.c } : p;
+      return b;
+    }
+
+    function getLegalMoves(board, r, c, castling, ep) {
+      const p = board[r][c];
+      if (!p) return [];
+      const opp = p.c === 'w' ? 'b' : 'w';
+      return getPseudoMoves(board, r, c, castling, ep).filter(m => {
+        if (m.castle) {
+          if (isKingInCheck(board, p.c)) return false;
+          const mid = m.castle === 'K' ? 5 : 3;
+          if (isSquareAttacked(board, r, mid, opp) || isSquareAttacked(board, r, m.toC, opp)) return false;
+        }
+        return !isKingInCheck(simulateBoard(board, m), p.c);
+      });
+    }
+
+    function getAllLegalMoves(board, col, castling, ep) {
+      const all = [];
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        if (board[r][c] && board[r][c].c === col) all.push(...getLegalMoves(board, r, c, castling, ep));
+      }
+      return all;
+    }
+
+    function evalBoard(board, col) {
+      const val = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+      let sc = 0;
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p) continue;
+        const center = (3.5 - Math.abs(3.5 - r)) * 6 + (3.5 - Math.abs(3.5 - c)) * 6;
+        const v = val[p.t] + center;
+        sc += p.c === col ? v : -v;
+      }
+      return sc;
+    }
+
+    function runOpponentTurn() {
+      if (state.gameOver) return;
+      const moves = getAllLegalMoves(state.board, 'b', state.castling, state.enPassant);
+      if (!moves.length) return;
+      let best = moves[0], bestSc = -Infinity;
+      const noise = state.botDiff === 1 ? 140 : state.botDiff === 2 ? 35 : 5;
+      for (const m of moves) {
+        if (state.board[m.fromR][m.fromC].t === 'p' && (m.toR === 0 || m.toR === 7)) m.promotion = 'q';
+        const b1 = simulateBoard(state.board, m);
+        let sc = evalBoard(b1, 'b') + (Math.random() - 0.5) * noise;
+        if (state.botDiff >= 2) {
+          const replies = getAllLegalMoves(b1, 'w', null, null);
+          let worst = Infinity;
+          for (let i = 0; i < Math.min(replies.length, 10); i++) worst = Math.min(worst, evalBoard(simulateBoard(b1, replies[i]), 'b'));
+          if (worst !== Infinity) sc = worst + (Math.random() - 0.5) * noise;
+        }
+        if (sc > bestSc) { bestSc = sc; best = m; }
+      }
+      applyMoveToState(best);
+    }
+
+    /* ============================================================================
+       ========= 5. CHAT, LOBBY, ONLINE WIRING ====================================
+       ============================================================================ */
+    function openChatDrawer() { document.getElementById('chat-modal').classList.add('active'); }
+    function closeChatDrawer() { document.getElementById('chat-modal').classList.remove('active'); }
+
+    function showChatBubble(boxId, text) {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      const old = box.querySelector('.player-chat-bubble');
+      if (old) old.remove();
+      const b = document.createElement('div');
+      b.className = 'player-chat-bubble'; b.innerText = text;
+      box.appendChild(b); playSound('chat');
+      setTimeout(() => b.remove(), 3200);
+    }
+
+    function appendChatLog(sender, text, isMe) {
+      const log = document.getElementById('match-chat-log');
+      const row = document.createElement('div');
+      row.className = `p-1.5 rounded-lg ${isMe ? 'bg-yellow-400/20 text-yellow-200 text-right' : 'bg-purple-900/50 text-purple-200 text-left'}`;
+      row.innerHTML = `<b class="text-white">${sender}:</b> ${text}`;
+      log.appendChild(row); log.scrollTop = log.scrollHeight;
+    }
+
+    function sendQuickChat(text) {
+      closeChatDrawer();
+      showChatBubble('box-me', text);
+      appendChatLog('شما', text, true);
+      if (state.mode === 'online') Net.send('chess-chat', { text });
+      else setTimeout(() => {
+        const replies = ['😎🔥', 'بازی خوبیه! 👏', 'فرصت نمیدم! ⚔️', 'فکر خوبی بود 🤔', '🤝✨'];
+        const rep = replies[Math.floor(Math.random() * replies.length)];
+        const oppName = document.getElementById('name-opp').innerText;
+        showChatBubble('box-opp', rep); appendChatLog(oppName, rep, false);
+      }, 1100);
+    }
+
+    function sendCustomChat() {
+      const inp = document.getElementById('custom-chat-inp');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      sendQuickChat(txt);
+    }
+
+    function cycleBoardTheme() {
+      state.themeIdx = (state.themeIdx + 1) % BOARD_THEMES_3D.length;
+      const th = BOARD_THEMES_3D[state.themeIdx];
+      if (gfx.ready) {
+        gfx.lightTileMat.color.setHex(th.light);
+        gfx.darkTileMat.color.setHex(th.dark);
+        gfx.frameMat.color.setHex(th.frame);
+        requestRender();
+      }
+      document.getElementById('theme-btn-txt').innerText = th.name;
+    }
+
+    function openLobbyModal() { document.getElementById('lobby-modal').classList.add('active'); }
+    function closeLobbyModal() { document.getElementById('lobby-modal').classList.remove('active'); }
+
+    function startBotMatch(diff) {
+      closeLobbyModal();
+      if (state.mode === 'online' && state.sessionId) Net.send('chess-leave');
+      initGame({ mode: 'bot', botDiff: diff, opponent: {} });
+    }
+
+    function startOnlineMatchmaking() {
+      closeLobbyModal();
+      document.getElementById('queue-modal').classList.add('active');
+      state.mode = 'online';
+      Net.send('chess-join', { source: new URLSearchParams(location.search).get('source') });
+    }
+
+    function cancelOnlineQueue() {
+      document.getElementById('queue-modal').classList.remove('active');
+      Net.send('chess-leave');
+    }
+
+    function offerDraw() {
+      if (state.gameOver) return;
+      if (state.mode === 'online') { Net.send('chess-draw-offer'); showChatBubble('box-me', '🤝 پیشنهاد تساوی'); }
+      else showChatBubble('box-me', '🤝 با بات مساوی نمی‌شود');
+    }
+
+    function resignMatch() {
+      if (state.gameOver) return;
+      if (state.mode === 'online') Net.send('chess-resign');
+      else endMatch('b', 'شما تسلیم شدید');
+    }
+
+    function endMatch(winnerColor, reason) {
+      state.gameOver = true;
+      if (state.timerId) clearInterval(state.timerId);
+      const isDraw = winnerColor === 'draw';
+      const isWin = !isDraw && winnerColor === state.myColor;
+      document.getElementById('end-icon').innerText = isDraw ? '🤝' : isWin ? '🏆' : '💔';
+      document.getElementById('end-title').innerText = isDraw ? 'بازی مساوی شد!' : isWin ? 'شما برنده شدید!' : 'شکست خوردید!';
+      document.getElementById('end-reason').innerText = reason;
+      const prize = document.getElementById('end-prize');
+      prize.innerText = state.mode !== 'online' ? 'پایان بازی تمرینی (رایگان)'
+        : isWin ? 'جایزه برنده واریز شد 💎'
+        : isDraw ? 'ورودی بازگردانده شد 💎' : 'دفعه بعد جبران می‌کنی!';
+      document.getElementById('end-modal').classList.add('active');
+    }
+
+    function closeEndModal() { document.getElementById('end-modal').classList.remove('active'); }
+    function rematchGame() { closeEndModal(); if (state.mode === 'online') startOnlineMatchmaking(); else startBotMatch(state.botDiff); }
+
+    /* ============================================================================
+       ========= 6. SERVER MESSAGE HANDLERS =======================================
+       ============================================================================ */
+    Net.on('auth_success', p => {
+      if (p && p.user) { Net.user = p.user; state.gems = Number(p.user.gems || 0); }
+      updateGemUI();
+      const me = Net.user || {};
+      document.getElementById('name-me').innerText = me.username ? me.username + ' (شما)' : 'شما';
+      setAvatar(document.getElementById('av-me'), me.username ? me : null);
+      document.getElementById('lvl-me').innerText = 'Lvl ' + (me.level || 1);
+    });
+    Net.on('auth_fail', () => {
+      document.getElementById('match-mode-label').innerText = '⚠️ نیاز به ورود به حساب';
+      showChatBubble('box-me', '⚠️ ابتدا وارد حساب شوید');
+    });
+    Net.on('gems_update', p => { state.gems = Number(p.gems || 0); updateGemUI(); });
+    Net.on('system', p => { if (p && p.msg) showChatBubble('box-me', p.msg); });
+    Net.on('game-entry-fail', p => {
+      document.getElementById('queue-modal').classList.remove('active');
+      showChatBubble('box-me', p && p.msg ? p.msg : 'جم کافی نیست');
+      if (p && typeof p.gems === 'number') { state.gems = p.gems; updateGemUI(); }
+      openLobbyModal();
+    });
+    Net.on('chess-queue', () => {});
+    Net.on('chess-start', p => {
+      document.getElementById('queue-modal').classList.remove('active');
+      if (p && p.you && typeof p.you.gems === 'number') state.gems = p.you.gems;
+      initGame({ mode: 'online', color: p.color, sessionId: p.sessionId, opponent: p.opponent || {} });
+      showChatBubble('box-opp', 'سلام! بازی خوبی باشه 🤝');
+    });
+    // بازسازیِ تخته از FEN برای بازیابی نشستِ آنلاینِ قطع‌شده.
+    function boardFromFen(fen) {
+      const placement = String(fen || '').split(' ')[0];
+      const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const map = { p:'p', n:'n', b:'b', r:'r', q:'q', k:'k' };
+      placement.split('/').forEach((row, r) => {
+        let c = 0;
+        for (const ch of row) {
+          if (/\d/.test(ch)) { c += Number(ch); continue; }
+          const isUpper = ch === ch.toUpperCase();
+          b[r][c] = { t: map[ch.toLowerCase()] || 'p', c: isUpper ? 'w' : 'b' };
+          c++;
+        }
+      });
+      return b;
+    }
+
+    Net.on('chess-rejoin', p => {
+      document.getElementById('queue-modal').classList.remove('active');
+      initGame({ mode: 'online', color: p.color, sessionId: p.sessionId, opponent: p.opponent || {} });
+      if (p.fen) { state.board = boardFromFen(p.fen); }
+      if (p.turn) state.turn = p.turn;
+      sync3DPieces();
+      if (p.clocks) { state.clocks = { w: p.clocks.w, b: p.clocks.b }; }
+      updateHUD();
+      showChatBubble('box-opp', 'به بازی برگشتی!');
+    });
+    Net.on('chess-move', p => {
+      // سرور authoritative است؛ این پیام برای هر دو سوکت می‌آید (خودی + حریف). تخته را دقیقاً به همان
+      // حرکت می‌بریم — بدون نیاز به تشخیصِ خودی/حریف، چون فقط از روی مختصات اعمال می‌شود.
+      const from = rc(p.from), to = rc(p.to);
+      if (!state.board[from.r][from.c]) return; // همان حرکت قبلاً اعمال شده
+      const move = { fromR: from.r, fromC: from.c, toR: to.r, toC: to.c, promotion: p.promotion || undefined };
+      // برای حرکاتِ ویژه (آن‌پاسان/قلعه) تخمینِ flag از روی فاصله:
+      const piece = state.board[from.r][from.c];
+      if (piece.t === 'k' && Math.abs(from.c - to.c) === 2) move.castle = to.c === 6 ? 'K' : 'Q';
+      if (piece.t === 'p' && from.c !== to.c && !state.board[to.r][to.c]) move.enPassant = true;
+      applyMoveToState(move);
+      if (p.clocks) { state.clocks = { w: p.clocks.w, b: p.clocks.b }; }
+      updateHUD();
+    });
+    Net.on('chess-move-ack', p => {
+      if (p && p.ok === false) {
+        // حرکتِ نامعتبر رد شد — هایلایت را پاک می‌کنیم؛ صفحه به‌خودی از سرور همگام می‌ماند.
+        showChatBubble('box-me', '⚠️ حرکت نامعتبر بود');
+        state.selected = null; state.legalMoves = [];
+        sync3DHighlights();
+      }
+      if (p && p.clocks) { state.clocks = { w: p.clocks.w, b: p.clocks.b }; updateHUD(); }
+    });
+    Net.on('chess-clock', p => {
+      if (p && p.clocks) { state.clocks = { w: p.clocks.w, b: p.clocks.b }; updateHUD(); }
+    });
+    Net.on('chess-chat', p => {
+      showChatBubble('box-opp', p.text || '');
+      appendChatLog(p.from || 'حریف', p.text || '', false);
+    });
+    Net.on('chess-chat-echo', p => {
+      if (p && p.text) appendChatLog('شما', p.text, true);
+    });
+    Net.on('chess-draw-offer', p => {
+      showChatBubble('box-opp', (p.from || 'حریف') + ' تساوی پیشنهاد داد');
+      const accept = confirm((p.from || 'حریف') + ' پیشنهاد تساوی داد — قبول می‌کنی؟');
+      Net.send('chess-draw-answer', { accept });
+    });
+    Net.on('chess-draw-declined', () => showChatBubble('box-opp', 'پیشنهاد تساوی رد شد'));
+    Net.on('chess-end', p => {
+      state.gameOver = true;
+      if (state.timerId) clearInterval(state.timerId);
+      const isDraw = p.draw;
+      const meWon = p.winner && Net.user && p.winner === Net.user.username;
+      const winC = isDraw ? 'draw' : (meWon ? state.myColor : (state.myColor === 'w' ? 'b' : 'w'));
+      document.getElementById('end-icon').innerText = isDraw ? '🤝' : meWon ? '🏆' : '💔';
+      document.getElementById('end-title').innerText = isDraw ? 'بازی مساوی شد!' : meWon ? 'شما برنده شدید!' : 'شکست خوردید!';
+      document.getElementById('end-reason').innerText = (p.reason || '') + (p.winner ? ' — برنده: ' + p.winner : '');
+      const prize = document.getElementById('end-prize');
+      prize.innerText = isDraw ? 'ورودی بازگردانده شد 💎' : meWon ? 'جایزه برنده واریز شد 💎' : 'شکست خوردید';
+      document.getElementById('end-modal').classList.add('active');
+    });
+
+    /* ============================================================================
+       ========= 7. BOOT ==========================================================
+       ============================================================================ */
+    function _chessQuery() {
+      try { return new URLSearchParams(location.search); } catch (_) { return new URLSearchParams(); }
+    }
+
+    window.onload = function () {
+      Net.connect();
+      const q = _chessQuery();
+      const mode = q.get('mode') === 'online' ? 'online' : 'bot';
+      if (mode === 'online') {
+        initGame({ mode: 'online', botDiff: 2 });
+        startOnlineMatchmaking();
+      } else {
+        initGame({ mode: 'bot', botDiff: 2 });
+        setTimeout(() => { if (!Net.user) openLobbyModal(); }, 900);
+      }
+    };
+  </script>
+</body></html>

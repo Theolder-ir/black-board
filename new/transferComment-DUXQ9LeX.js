@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+export{Br as WalletCommentKeyError,Vr as decryptTransferComment,Hr as encryptedCommentCoverLength,Ur as keepCommentFocus,Wr as showCommentDecryptError,Gr as wrapCommentCover}from"./appDialogsManager-B16QPTob.js";

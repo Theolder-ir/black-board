@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{N as e}from"./solid-B0Du5GQu.js";import{uc as t}from"./appDialogsManager-D6LLw4Nk.js";var n=(n,r)=>()=>{let[i]=t();return e(()=>{i.container.classList.add(`privacy-tab`,n),r(i)}),null};export{n as t};

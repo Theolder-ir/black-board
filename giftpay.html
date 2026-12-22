@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>فروشگاه گیفت — بلک بورد</title>
+<link rel="stylesheet" href="/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+/* دستهٔ هفتم: فروشگاهِ گیفتِ مستقل. صفحه خودبسنده است ولی /style.css را برای فونتِ
+   وزیرمتن و توکن‌های رنگ لود می‌کند. رنگ‌ها rgba صریح‌اند (قیدِ WebView: color-mix ممنوع). */
+:root{ --gp-bg:#0d1017; --gp-card:#161b26; --gp-line:rgba(255,255,255,.08);
+  --gp-txt:#eef2f8; --gp-dim:#9aa7bd; --gp-acc:#7c5cff; --gp-acc2:#00d3a7; --gp-gold:#ffcf5a; }
+*{box-sizing:border-box}
+/* آیتم ۳ (دستهٔ هجدهم): «در فروشگاه گیفت صفحه اسکرول نمیشه». این صفحهٔ مستقل /style.css را لود
+   می‌کند و از آن html,body{height:100%;overflow:hidden}ِ اپِ تک‌صفحه‌ای به ارث می‌رسد که اسکرولِ
+   سند را قفل می‌کند و .gp-body{min-height:100vh} نمی‌تواند آن را بشکند. چون این <style> بعد از
+   <link rel=stylesheet> می‌آید، با هم‌ویژگیِ برابر اینجا برنده است و قفل را باز می‌کند تا صفحه
+   مثلِ یک سندِ عادی اسکرول شود (نوارهای sticky همچنان به viewport می‌چسبند). */
+html,body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+.gp-body{margin:0;background:var(--gp-bg);color:var(--gp-txt);
+  font-family:'Vazirmatn','Vazir',Tahoma,sans-serif;min-height:100vh;
+  background-image:radial-gradient(120% 60% at 50% -10%, rgba(124,92,255,.16), transparent 60%);}
+.gp-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:12px 14px;background:rgba(13,16,23,.86);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--gp-line)}
+.gp-top h1{font-size:18px;margin:0;flex:1;font-weight:800}
+.gp-ic{width:40px;height:40px;border-radius:12px;border:1px solid var(--gp-line);
+  background:var(--gp-card);color:var(--gp-txt);font-size:18px;cursor:pointer;display:grid;place-items:center}
+.gp-admin{padding:8px 14px;border-radius:12px;border:0;font-weight:700;cursor:pointer;
+  background:linear-gradient(135deg,#ffcf5a,#ff8f3f);color:#241500;font-family:inherit}
+.gp-tabs{display:flex;gap:6px;padding:10px 14px;position:sticky;top:65px;z-index:15;
+  background:rgba(13,16,23,.86);backdrop-filter:blur(10px)}
+.gp-tab{flex:1;padding:10px;border-radius:12px;border:1px solid var(--gp-line);
+  background:var(--gp-card);color:var(--gp-dim);font-weight:700;cursor:pointer;font-family:inherit;font-size:14px}
+.gp-tab.on{background:linear-gradient(135deg,var(--gp-acc),#5b3ee0);color:#fff;border-color:transparent}
+main{padding:14px;max-width:760px;margin:0 auto}
+.gp-search{width:100%;box-sizing:border-box;margin:0 0 10px;padding:11px 14px;border-radius:12px;
+  border:1px solid var(--gp-line);background:var(--gp-card);color:var(--gp-txt);font-size:14px;font-weight:600;outline:none}
+.gp-search:focus{border-color:var(--gp-acc)}
+.gp-search::placeholder{color:var(--gp-dim)}
+.gp-cats{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.gp-cats::-webkit-scrollbar{display:none}
+.gp-chip{white-space:nowrap;padding:8px 16px;border-radius:999px;border:1px solid var(--gp-line);
+  background:var(--gp-card);color:var(--gp-dim);font-weight:700;cursor:pointer;font-size:13px}
+.gp-chip.on{background:rgba(124,92,255,.22);color:#cbbcff;border-color:rgba(124,92,255,.5);box-shadow:0 4px 14px rgba(124,92,255,.3)}
+/* دستهٔ نهم: کارت‌های سه‌بعدی با رنگ و پترنِ کالکتیبلِ خودِ گیفت، گروه‌بندی‌شده بر اساس دسته. */
+.gp-group{margin-top:16px}
+.gp-group-h{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;font-size:15px;font-weight:800}
+.gp-group-h .n{color:var(--gp-dim);font-weight:700;font-size:12px}
+.gp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.gp-card{position:relative;border-radius:18px;overflow:hidden;cursor:pointer;isolation:isolate;
+  background:var(--gp-card);border:1px solid var(--gp-line);padding:16px 8px 12px;text-align:center;
+  box-shadow:0 10px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07);
+  transition:transform .14s,box-shadow .14s}
+.gp-card:active{transform:translateY(2px) scale(.97);box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.gp-card .pat{position:absolute;inset:0;background-repeat:repeat;background-size:50px 50px;opacity:.14;z-index:-1;pointer-events:none}
+.gp-thumb{width:100%;aspect-ratio:1;object-fit:contain;pointer-events:none;
+  filter:drop-shadow(0 10px 18px rgba(0,0,0,.55))}
+.gp-name{font-size:12px;font-weight:700;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp-price{font-size:12px;font-weight:800;color:var(--gp-gold);margin-top:3px}
+.gp-rar{position:absolute;top:8px;inset-inline-start:8px;z-index:1;font-size:9px;font-weight:800;
+  padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.42);color:#fff;letter-spacing:.2px}
+.gp-empty{grid-column:1/-1;text-align:center;color:var(--gp-dim);padding:40px 0}
+/* دستهٔ بیست‌وسوم: بنر و حالتِ «فروشگاه موقتاً غیرفعال» — خرید گیفت تا اطلاع ثانوی بسته است. */
+.gp-shop-off{margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,107,107,.45);
+  background:linear-gradient(135deg,rgba(255,107,107,.2),rgba(255,107,107,.07));color:#ffd2d2;font-size:13px;font-weight:700;line-height:1.8}
+.gp-shop-off[hidden]{display:none}
+.gp-card.gp-off{opacity:.55;filter:grayscale(.35)}
+.gp-card.gp-off .gp-price{color:var(--gp-dim)}
+.gp-mg-sell[disabled]{opacity:.55;cursor:not-allowed}
+</style>
+</head>
+<body class="gp-body">
+<header class="gp-top">
+  <button class="gp-ic" onclick="location.href='/Game'" aria-label="بازگشت">‹</button>
+  <h1>🎁 فروشگاه گیفت</h1>
+  <button id="gp-admin" class="gp-admin" hidden onclick="location.href='/giftadmin'">پنل مدیریت</button>
+</header>
+<nav class="gp-tabs">
+  <button class="gp-tab on" data-tab="buy"  onclick="gpTab('buy')">خرید گیفت</button>
+  <button class="gp-tab"     data-tab="sell" onclick="gpTab('sell')">فروش گیفت من</button>
+  <button class="gp-tab"     data-tab="mine" onclick="gpTab('mine')">درخواست‌های من</button>
+</nav>
+<main>
+  <section id="tab-buy">
+    <div id="gp-shop-off" class="gp-shop-off" hidden>🛑 فروشگاه گیفت موقتاً غیرفعال شده است؛ خرید گیفت تا اطلاع ثانوی ممکن نیست.</div>
+    <section class="gp-hero-banner" id="gp-hero-banner">
+      <div class="gp-hero-copy"><span class="gp-kicker">BLACK BOARD GIFTS</span><h2>هدیه‌ای برای هر لحظه</h2><p>کالکشن‌های ویژه را ببین، گیفت موردنظرت را انتخاب کن و با پرداخت ریالی برای خودت یا دوستت بفرست.</p></div>
+      <div class="gp-hero-orb">✦</div>
+    </section>
+    <div class="gp-store-tools">
+      <input id="gp-search" type="search" class="gp-search" autocomplete="off" placeholder="جستجوی نام گیفت…" oninput="onGpSearch(this.value)">
+      <button class="gp-filter" id="gp-tech-toggle" onclick="toggleTechCats()">دسته‌های فنی</button>
+    </div>
+    <div class="gp-cats" id="gp-cats"></div>
+    <div class="gp-tech-cats" id="gp-tech-cats" hidden></div>
+    <div id="gp-list"><div class="gp-empty">در حال بارگذاری…</div></div>
+  </section>
+  <section id="tab-sell" hidden>
+    <p class="gp-note">گیفتِ خودت را برای فروشِ نقدی بگذار. فروش فقط برای گیفت‌های ارتقایافته فعال است؛ اگر گیفت را ارتقا نداده‌ای، اول از داخل برنامه آن را ارتقا بده. بعد از تأییدِ مدیر، مبلغ به کارتی که وارد می‌کنی واریز می‌شود و پیام «پرداخت شد» می‌گیری.</p>
+    <div class="gp-grid" id="gp-mygifts"><div class="gp-empty">در حال بارگذاری…</div></div>
+  </section>
+  <section id="tab-mine" hidden>
+    <div id="gp-mysales"><div class="gp-empty">در حال بارگذاری…</div></div>
+  </section>
+</main>
+
+<div id="gp-scrim" class="tg-scrim" onclick="gpCloseSheet()"></div>
+<div id="gp-sheet" class="tg-sheet">
+  <div class="tg-pattern" id="gp-pattern"></div>
+  <div class="tg-grab"></div>
+  <div class="tg-big"><div class="lot" id="gp-anim"></div></div>
+  <div class="tg-name" id="gp-s-title">—</div>
+  <div class="tg-sub" id="gp-s-sub"></div>
+  <div class="tg-attrs" id="gp-attrs"></div>
+  <div class="tg-buy">
+    <input id="gp-s-to" class="gp-inp" placeholder="نام‌کاربری گیرنده (خالی = خودت)" autocomplete="off">
+    <input id="gp-s-msg" class="gp-inp" placeholder="پیام (اختیاری)" autocomplete="off">
+    <div class="gp-s-btns">
+      <button class="gp-btn ghost" onclick="gpCloseSheet()">بستن</button>
+      <button class="gp-btn pay" id="gp-s-buy" onclick="gpBuy()">خرید با درگاه</button>
+    </div>
+  </div>
+  <!-- دستهٔ بیست‌ودوم: «روی هر گیفت کلیک شد مابقی دسته‌بندی‌های اون گیفت رو هم نمایش بده».
+       زیرِ دکمه‌ها یک نوار افقیِ گیفت‌های هم‌دسته می‌آید تا کاربر بدونِ بستنِ شیت بینِ مشابه‌ها
+       بچرخد. با openRelatedScroll به صفحهٔ آن گیفت می‌رود. -->
+  <div class="gp-rel-wrap" id="gp-rel-wrap" hidden>
+    <div class="gp-rel-h">گیفت‌های مشابه</div>
+    <div class="gp-rel" id="gp-rel"></div>
+  </div>
+</div>
+
+<div id="gp-sellsheet" class="gp-sheet" hidden>
+  <div class="gp-sheet-card">
+    <div class="gp-grab"></div>
+    <h2 id="gp-sell-title">فروش نقدی</h2>
+    <label class="gp-lbl">قیمت پیشنهادی (ریال)</label>
+    <input id="gp-sell-price" class="gp-inp" inputmode="numeric" placeholder="مثلاً ۵۰۰۰۰۰" autocomplete="off">
+    <label class="gp-lbl">شماره کارت (۱۶ رقم)</label>
+    <input id="gp-sell-card" class="gp-inp" inputmode="numeric" placeholder="۶۰۳۷—————————" autocomplete="off">
+    <label class="gp-lbl">نام صاحب کارت</label>
+    <input id="gp-sell-holder" class="gp-inp" placeholder="نام و نام‌خانوادگی" autocomplete="off">
+    <div class="gp-s-btns">
+      <button class="gp-btn ghost" onclick="gpCloseSell()">انصراف</button>
+      <button class="gp-btn pay" id="gp-sell-go" onclick="gpSellSubmit()">ثبت درخواست فروش</button>
+    </div>
+  </div>
+</div>
+<div id="gp-toast" class="gp-toast"></div>
+
+<style>
+/* دستهٔ بیستم: ویترینِ مستقلِ کالکشن‌محور. کارت‌ها بر اساس دادهٔ سرور ساخته می‌شوند، نه
+   دسته‌های hardcode؛ چون مدیر می‌تواند یک گیفت را در چند پک با قیمتِ متفاوت منتشر کند. */
+.gp-hero-banner{position:relative;overflow:hidden;display:flex;align-items:center;min-height:170px;margin:0 0 14px;padding:24px;border-radius:24px;
+  background:radial-gradient(90% 120% at 100% 0%,rgba(124,92,255,.42),transparent 58%),linear-gradient(135deg,#202743,#121722 72%);
+  border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 42px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.1)}
+.gp-hero-copy{position:relative;z-index:1;max-width:75%}.gp-kicker{font-size:10px;letter-spacing:2px;color:#bfb2ff;font-weight:900}.gp-hero-banner h2{margin:7px 0 5px;font-size:24px;line-height:1.3}.gp-hero-banner p{margin:0;color:rgba(238,242,248,.76);font-size:12px;line-height:1.9}.gp-hero-orb{position:absolute;left:18px;bottom:-25px;width:145px;height:145px;border-radius:50%;display:grid;place-items:center;font-size:74px;color:#fff;
+  background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.3),rgba(124,92,255,.18) 28%,rgba(0,211,167,.12) 66%,transparent 70%);filter:drop-shadow(0 14px 24px rgba(124,92,255,.36));transform:rotate(-12deg)}
+.gp-store-tools{display:flex;gap:8px;align-items:center;margin-bottom:10px}.gp-store-tools .gp-search{margin:0}.gp-filter{flex:0 0 auto;padding:11px 12px;border-radius:12px;border:1px solid var(--gp-line);background:var(--gp-card);color:var(--gp-dim);font-family:inherit;font-weight:800;cursor:pointer;font-size:11px}.gp-filter.on{background:rgba(124,92,255,.22);color:#d6ccff;border-color:rgba(124,92,255,.5)}
+.gp-tech-cats{display:flex;gap:7px;overflow-x:auto;padding:0 0 9px;scrollbar-width:none}.gp-tech-cats::-webkit-scrollbar{display:none}.gp-tech-cats .gp-chip{font-size:11px;padding:7px 11px}.gp-collection-note{color:var(--gp-dim);font-size:12px;line-height:1.8;margin:-5px 2px 10px}.gp-card{min-height:205px}.gp-card .gp-collection-tag{position:absolute;right:8px;bottom:8px;font-size:9px;color:rgba(255,255,255,.72);background:rgba(0,0,0,.28);padding:3px 6px;border-radius:7px;max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gp-card.soon{filter:saturate(.55)}.gp-card.soon .gp-price{color:var(--gp-dim)}
+@media (min-width:560px){.gp-grid{grid-template-columns:repeat(4,1fr)}.gp-hero-banner{min-height:190px}}
+.gp-note{color:var(--gp-dim);font-size:13px;line-height:1.9;background:var(--gp-card);border:1px solid var(--gp-line);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.gp-sheet{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);
+  display:flex;align-items:flex-end;justify-content:center}
+/* باگِ واقعیِ «باتوم‌شیتِ فروش نقدی همان اولِ ورود می‌آید و نمی‌گذارد وارد فروشگاه شوی»:
+   قانونِ display:flex بالا بر ویژگیِ hidden (که display:none مرورگر است) غلبه می‌کرد، پس
+   #gp-sellsheet با اینکه hidden بود همیشه دیده می‌شد. این قانون hidden را دوباره برنده می‌کند
+   و شیت فقط وقتی openSell صدا شود (hidden=false) باز می‌شود. */
+.gp-sheet[hidden]{display:none}
+.gp-sheet-card{width:100%;max-width:520px;background:var(--gp-card);
+  border-radius:22px 22px 0 0;border:1px solid var(--gp-line);border-bottom:0;
+  padding:10px 18px 24px;animation:gpUp .22s ease}
+@keyframes gpUp{from{transform:translateY(40px);opacity:.3}to{transform:none;opacity:1}}
+.gp-grab{width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.2);margin:2px auto 12px}
+.gp-hero{border-radius:18px;padding:18px;display:grid;place-items:center;margin-bottom:12px;
+  background:radial-gradient(circle at 50% 40%, rgba(124,92,255,.28), rgba(20,24,34,.6))}
+.gp-anim{width:180px;height:180px}
+.gp-sheet-card h2{margin:2px 0 4px;font-size:19px;font-weight:800;text-align:center}
+.gp-s-price{text-align:center;color:var(--gp-gold);font-weight:800;font-size:16px;margin-bottom:14px}
+.gp-lbl{display:block;font-size:12px;color:var(--gp-dim);margin:10px 2px 5px;font-weight:700}
+.gp-inp{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--gp-line);
+  background:#0f131c;color:var(--gp-txt);font-family:inherit;font-size:14px}
+.gp-inp:focus{outline:none;border-color:var(--gp-acc)}
+.gp-s-btns{display:flex;gap:10px;margin-top:18px}
+.gp-btn{flex:1;padding:13px;border-radius:13px;border:0;font-weight:800;cursor:pointer;font-family:inherit;font-size:15px}
+.gp-btn.ghost{background:rgba(255,255,255,.06);color:var(--gp-dim)}
+.gp-btn.pay{background:linear-gradient(135deg,var(--gp-acc2),#00a884);color:#00110c}
+.gp-btn[disabled]{opacity:.5;pointer-events:none}
+.gp-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(30px);
+  background:#1d2431;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;font-size:14px;
+  border:1px solid var(--gp-line);opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;text-align:center}
+.gp-toast.show{opacity:1;transform:translateX(-50%)}
+.gp-sale{display:flex;align-items:center;gap:12px;background:var(--gp-card);border:1px solid var(--gp-line);
+  border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.gp-sale .t{flex:1}.gp-sale .t b{font-size:14px}.gp-sale .t small{display:block;color:var(--gp-dim);margin-top:3px}
+.gp-badge{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
+.gp-badge.pending{background:rgba(255,207,90,.16);color:var(--gp-gold)}
+.gp-badge.paid{background:rgba(0,211,167,.16);color:var(--gp-acc2)}
+.gp-badge.rejected{background:rgba(255,90,90,.16);color:#ff8a8a}
+.gp-mg-sell{margin-top:8px;width:100%;padding:8px;border-radius:10px;border:0;
+  background:rgba(0,211,167,.16);color:var(--gp-acc2);font-weight:800;font-family:inherit;cursor:pointer;font-size:12px}
+/* دستهٔ نهم: باتوم‌شیتِ نمایشِ گیفت به سبکِ تلگرام (گرافیک از profile-gift.html) — گرادیانِ بک‌دراپ،
+   پترنِ کاشیِ ۶۴px، انیمیشنِ TGS، چیپ‌های ویژگی، و فرمِ خرید در همان شیت. رنگ‌ها rgba صریح. */
+.tg-scrim{position:fixed;inset:0;background:rgba(8,2,22,.62);opacity:0;pointer-events:none;
+  transition:opacity .28s;z-index:100;backdrop-filter:blur(2px)}
+.tg-scrim.on{opacity:1;pointer-events:auto}
+.tg-sheet{position:fixed;left:0;right:0;bottom:0;z-index:110;max-width:520px;margin:0 auto;
+  border-radius:24px 24px 0 0;overflow:hidden;padding:14px 20px 26px;background:var(--gp-card);
+  transform:translateY(115%);transition:transform .34s cubic-bezier(.32,.72,.35,1);
+  box-shadow:0 -14px 48px rgba(0,0,0,.55)}
+.tg-sheet.on{transform:translateY(0)}
+.tg-pattern{position:absolute;inset:0;background-repeat:repeat;background-size:64px 64px;
+  opacity:.32;filter:saturate(.9);pointer-events:none}
+.tg-grab{position:relative;width:38px;height:4px;border-radius:4px;background:rgba(255,255,255,.5);margin:0 auto 14px}
+.tg-big{position:relative;width:190px;height:190px;margin:2px auto 10px;display:flex;align-items:center;justify-content:center}
+.tg-big .lot{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.tg-big .lot svg{filter:drop-shadow(0 14px 28px rgba(0,0,0,.55))}
+.tg-emoji{font-size:96px;line-height:1;filter:drop-shadow(0 12px 24px rgba(0,0,0,.5))}
+.tg-name{position:relative;font-size:22px;font-weight:800;text-align:center;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.45)}
+.tg-sub{position:relative;font-size:12.5px;color:rgba(255,255,255,.88);text-align:center;margin-top:4px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.tg-attrs{position:relative;display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tg-attr{display:flex;align-items:center;gap:6px;background:rgba(15,20,30,.55);padding:7px 12px;
+  border-radius:20px;font-size:12px;color:#dbe6f2;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);white-space:nowrap}
+.tg-attr svg{width:15px;height:15px;flex-shrink:0}
+.tg-attr .chip-gold{color:#ffd54f;font-weight:800}
+.tg-buy{position:relative;margin-top:18px}
+.tg-buy .gp-inp{background:rgba(10,13,20,.6);margin-bottom:8px}
+/* دستهٔ بیست‌ودوم: نوارِ گیفت‌های مشابه زیرِ شیت — افقی، قابل‌اسکرول، رنگ/پترن از خودِ هر گیفت. */
+.gp-rel-wrap{position:relative;margin-top:16px}
+.gp-rel-h{font-size:11px;font-weight:800;color:rgba(255,255,255,.7);margin:0 2px 8px;letter-spacing:.4px}
+.gp-rel{display:flex;gap:9px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.gp-rel::-webkit-scrollbar{display:none}
+.gp-rel-it{flex:0 0 74px;text-align:center;cursor:pointer;border-radius:14px;padding:8px 4px 6px;
+  background:rgba(15,20,30,.5);border:1px solid rgba(255,255,255,.12);transition:transform .12s}
+.gp-rel-it:active{transform:scale(.94)}
+.gp-rel-it img{width:52px;height:52px;object-fit:contain;display:block;margin:0 auto;pointer-events:none;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.gp-rel-it .n{font-size:9.5px;color:rgba(255,255,255,.85);margin-top:5px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:700}
+.gp-rel-it .v{width:52px;height:52px;margin:0 auto;display:grid;place-items:center;pointer-events:none}
+.gp-rel-it .v svg{width:52px;height:52px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+</style>
+<script>
+/* دستهٔ هفتم: منطقِ فروشگاهِ گیفت. توکنِ Bearer از توکنِ ورودِ اپ خوانده می‌شود.
+   بدونِ ?. و ?? نوشته شده چون WebViewِ اندرویدِ هدف قدیمی است.
+   آیتم ۲ (دستهٔ سیزدهم): «فروشگاه NFT رو که واردش میشی کار نمیکنه میگه باید وارد حسابت بشی».
+   ریشه: client.js توکن را فقط در کوکیِ bb_token می‌گذارد (setCookie)، نه localStorage؛ پس اینجا
+   TOKEN همیشه خالی می‌شد و هر fetchِ Bearer «وارد حساب شوید» می‌گرفت. کوکیِ bb_token چون با JS
+   ست می‌شود httpOnly نیست و هم‌ریشه در /giftpay خواندنی است. اول کوکی، بعد fallback به localStorage. */
+const TOKEN = (function(){
+  try { var m = document.cookie.match(/(?:^|; )bb_token=([^;]+)/); if (m) return decodeURIComponent(m[1]); } catch(e){}
+  try { return localStorage.getItem('bb_token') || ''; } catch(e){}
+  return '';
+})();
+let ME=null, CATALOG=[], CATS=[], COLLECTIONS=[], TECH_CATS=[], curCat='all', curTech='all', curSearch='', gridList=[], curBuy=null, myGifts=[], curSell=null, animInst=null;
+/* دستهٔ بیست‌وسوم: وضعیتِ فروشگاه گیفت از /api/giftpay/catalog می‌آید؛ پیش‌فرض بسته است. */
+let SHOP_OPEN=false;
+const FA=['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+function fa(n){ return String(n).replace(/[0-9]/g,function(d){return FA[+d];}); }
+function faToEn(s){ return String(s).replace(/[۰-۹]/g,function(c){return String(FA.indexOf(c));}); }
+function money(n){ n=Number(n)||0; return fa(n.toLocaleString('en-US'))+' ریال'; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function toast(m){ const t=document.getElementById('gp-toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('show');},2600); }
+function H(){ return TOKEN ? {'Authorization':'Bearer '+TOKEN} : {}; }
+function api(path, method, body){
+  const o={ method:method||'GET', headers:Object.assign({}, H()) };
+  if(body){ o.headers['Content-Type']='application/json'; o.body=JSON.stringify(body); }
+  return fetch(path,o).then(function(r){return r.json();}).catch(function(){return {success:false,error:'خطای شبکه'};});
+}
+function gpTab(name){
+  ['buy','sell','mine'].forEach(function(t){ document.getElementById('tab-'+t).hidden=(t!==name); });
+  const tabs=document.querySelectorAll('.gp-tab');
+  for(let i=0;i<tabs.length;i++){ tabs[i].classList.toggle('on', tabs[i].getAttribute('data-tab')===name); }
+  if(name==='sell') loadMyGifts();
+  if(name==='mine') loadMySales();
+}
+/* TGS/Lottie: مثلِ خودِ کلاینت، gzip را با pako باز می‌کنیم (WebViewِ قدیمی DecompressionStream ندارد). */
+function fetchLottieJson(url){
+  return fetch(url).then(function(r){return r.arrayBuffer();}).then(function(buf){
+    const b=new Uint8Array(buf);
+    if(b.length>2 && b[0]===0x1f && b[1]===0x8b){ return JSON.parse(pako.inflate(b,{to:'string'})); }
+    return JSON.parse(new TextDecoder('utf-8').decode(b));
+  });
+}
+function stopAnim(){ if(animInst){ try{animInst.destroy();}catch(e){} animInst=null; } }
+/* اول .json لاتی، اگر نبود .tgs فشرده؛ هر دو از dl می‌آیند. آخرین fallback اموجی است. */
+function playAnim(url,fallback){
+  stopAnim();
+  const box=document.getElementById('gp-anim'); box.innerHTML='<div class="tg-emoji">🎁</div>';
+  function tryUrl(u,next){
+    if(!u){ if(next) next(); return; }
+    fetchLottieJson(u).then(function(data){
+      box.innerHTML='';
+      animInst=lottie.loadAnimation({container:box,renderer:'svg',loop:true,autoplay:true,animationData:data});
+    }).catch(function(){ if(next) next(); });
+  }
+  tryUrl(url,function(){ tryUrl(fallback,null); });
+}
+const RAR_FA={legendary:'افسانه‌ای',epic:'حماسی',rare:'کمیاب',common:'معمولی'};
+function rarLabel(r){ return RAR_FA[r]||''; }
+const SVG={
+ tag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+ star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 3.9 4.1.6-3 2.9.7 4.1-3.7-1.9-3.7 1.9.7-4.1-3-2.9 4.1-.6z"/></svg>',
+ drop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>',
+ coin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 10h4a2 2 0 0 1 0 4H9m2-6v10"/></svg>'
+};
+function attrChip(svg,txt,gold){ return '<div class="tg-attr">'+svg+'<span'+(gold?' class="chip-gold"':'')+'>'+esc(txt)+'</span></div>'; }
+function loadMe(){
+  if(!TOKEN) return Promise.resolve(null);
+  return api('/api/me').then(function(d){
+    if(d && d.success && d.user){ ME=d.user; if(ME.role==='creator') document.getElementById('gp-admin').hidden=false; }
+    return ME;
+  });
+}
+function loadCatalog(){
+  return api('/api/giftpay/catalog').then(function(d){
+    SHOP_OPEN=!!(d&&d.giftShopEnabled===true);
+    const _off=document.getElementById('gp-shop-off'); if(_off)_off.hidden=SHOP_OPEN;
+    COLLECTIONS=(d&&d.collections)||[];
+    CATALOG=(d&&d.gifts)||[];
+    const have={}; CATALOG.forEach(function(g){ have[g.category]=true; });
+    CATS=((d&&d.categories)||[]).filter(function(c){ return have[c.key]; });
+    TECH_CATS=CATS.slice();
+    if(!COLLECTIONS.length){
+      COLLECTIONS=CATS.map(function(c){return {id:c.key,title:c.title,icon:'🎁',description:'',published:true,kind:'technical',technicalCategory:c.key,items:[]};});
+      CATALOG=CATALOG.map(function(g){return Object.assign({},g,{collectionId:g.category,collectionTitle:g.categoryTitle||g.category,collectionItemId:g.collectionItemId||''});});
+    }
+    renderCats(); renderTechCats(); renderGrid();
+    /* دستهٔ بیست‌ودوم: گیفت‌هایی که در هیچ کالکشن نیستند را به دستهٔ فنی‌شان نسبت می‌دهیم تا
+       در گروهِ «مدل‌های منتخب»/«اورجینال» و… دیده شوند نه اینکه بی‌کالکشن گم شوند. */
+  });
+}
+function renderCats(){
+  let h='<button class="gp-chip'+(curCat==='all'?' on':'')+'" onclick="setCat(\'all\')">همهٔ کالکشن‌ها</button>';
+  const seen={}; COLLECTIONS.forEach(function(c){ seen[c.id]=1;
+    h+='<button class="gp-chip'+(curCat===c.id?' on':'')+'" onclick="setCat(\''+esc(c.id)+'\')">'+esc(c.icon||'🎁')+' '+esc(c.title)+'</button>'; });
+  /* دستهٔ بیست‌ودوم: دسته‌های فنیِ گیفت‌های بی‌کالکشن هم چیپ بگیرند تا «همهٔ originals» در
+     دستهٔ «اورجینال» دیده شوند حتی اگر کالکشنِ مجزا نداشته باشند. */
+  CATS.forEach(function(c){ if(seen[c.key])return;
+    h+='<button class="gp-chip'+(curCat===c.key?' on':'')+'" onclick="setCat(\''+esc(c.key)+'\')">'+esc(c.title)+'</button>'; });
+  document.getElementById('gp-cats').innerHTML=h;
+}
+function renderTechCats(){
+  let h='<button class="gp-chip'+(curTech==='all'?' on':'')+'" onclick="setTech(\'all\')">همه</button>';
+  TECH_CATS.forEach(function(c){ h+='<button class="gp-chip'+(curTech===c.key?' on':'')+'" onclick="setTech(\''+esc(c.key)+'\')">'+esc(c.title)+'</button>'; });
+  document.getElementById('gp-tech-cats').innerHTML=h;
+}
+function toggleTechCats(){ var e=document.getElementById('gp-tech-cats'),b=document.getElementById('gp-tech-toggle');e.hidden=!e.hidden;b.classList.toggle('on',!e.hidden); }
+function setCat(k){ curCat=k; renderCats(); renderGrid(); }
+function setTech(k){ curTech=k; renderTechCats(); renderGrid(); }
+/* جستجوی نام گیفت (دستهٔ سیزدهم): نرمال‌سازیِ فارسی + فیلترِ زمانِ رِندر. ورودی در markup ثابت
+   است پس با هر کلید فوکوس نمی‌پرد. */
+function gpNorm(s){ return String(s==null?'':s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[​-‏‪-‮]/g,'').trim().toLowerCase(); }
+function onGpSearch(v){ curSearch=v||''; renderGrid(); }
+function cardHtml(g,idx){
+  const bg=g.collect&&g.collect.bg, c=bg?bg.c:'';
+  const style=c?('background:radial-gradient(120% 90% at 50% 0%,'+c+'40,transparent 62%),var(--gp-card);border-color:'+c+'66'):'';
+  const purl=(g.collect&&g.collect.sym&&g.collect.sym.url)?g.collect.sym.url:'';
+  const pat=purl?('<span class="pat" style="background-image:url(&quot;'+esc(purl)+'&quot;)"></span>'):'';
+  const rl=rarLabel(g.rarity), rb=rl?('<span class="gp-rar">'+rl+'</span>'):'';
+  const price=!SHOP_OPEN?'غیرفعال':(g.priceRial>0?money(g.priceRial):'به‌زودی');
+  const soon=!SHOP_OPEN?' gp-off':(g.priceRial>0?'':' soon');
+  return '<div class="gp-card'+soon+'" style="'+style+'" onclick="openBuy('+idx+')">'+pat+rb
+    +'<img class="gp-thumb" src="'+esc(g.png)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+    +'<div class="gp-name">'+esc(g.title)+'</div><div class="gp-price">'+price+'</div>'
+    +'<span class="gp-collection-tag">'+esc(g.collectionTitle||g.categoryTitle||'')+'</span></div>';
+}
+function renderGrid(){
+  const el=document.getElementById('gp-list');
+  /* دستهٔ بیست‌ودوم: گیفتِ بدونِ collectionId به دستهٔ فنیِ خودش نسبت داده می‌شود تا در گروهِ
+     درست بنشیند؛ collectionIdِ ناشناخته هم به category برمی‌گردد تا «همهٔ models و originals»
+       هرگز از صفحه گم نشوند. */
+  gridList=CATALOG.map(function(g){
+    var cid=g.collectionId||'';
+    if(!cid || !COLLECTIONS.some(function(c){return c.id===cid;})) cid=g.category||'';
+    return Object.assign({},g,{_gcid:cid});
+  }).filter(function(g){ return (curCat==='all'||g._gcid===curCat) && (curTech==='all'||g.category===curTech); });
+  var _nq=gpNorm(curSearch); if(_nq) gridList=gridList.filter(function(g){ return gpNorm(g.title).indexOf(_nq)!==-1; });
+  if(!gridList.length){ el.innerHTML='<div class="gp-empty">گیفتی پیدا نشد</div>'; return; }
+  /* گروه‌ها: همهٔ کالکشن‌ها + دسته‌های فنیِ گیفت‌های بی‌کالکشن. */
+  const order=[], titleOf={};
+  COLLECTIONS.forEach(function(c){ order.push(c.id); titleOf[c.id]=c.title; });
+  CATS.forEach(function(c){ if(!titleOf[c.key]){ order.push(c.key); titleOf[c.key]=c.title; } });
+  let h=''; order.forEach(function(k){ const items=[]; gridList.forEach(function(g,idx){if(g._gcid===k)items.push(cardHtml(g,idx));}); if(!items.length)return;
+    h+='<div class="gp-group"><div class="gp-group-h"><span>'+esc(titleOf[k]||k)+'</span><span class="n">'+fa(items.length)+' گیفت</span></div><div class="gp-grid">'+items.join('')+'</div></div>'; });
+  el.innerHTML=h;
+}
+/* دستهٔ بیست‌ودوم: «مابقی گیفت‌هایی که در پوشهٔ models و سپس پوشهٔ گیفتِ مورد نظر هستند با فرمت
+   TGS نمایش داده بشن» — واریانت‌های همان گیفت از /nft/models/<gift> می‌آیند (هر مدل یک TGS). هر
+   آیتم یک <div class="gp-var"> است که لاتیِ خودش را با pako+lottie پخش می‌کند؛ روی کلیک، همان مدل
+   در قهرمانِ بالا نمایش داده می‌شود. با IntersectionObserver فقط مدلِ دیده‌شده پخش می‌شود تا روی
+   WebView سنگین نشود. */
+var _varIO=null, _varAnims=[];
+function _varStopAll(){ _varAnims.forEach(function(a){try{a.destroy();}catch(e){}}); _varAnims=[]; }
+function renderVariants(cur){
+  var wrap=document.getElementById('gp-rel-wrap'), rail=document.getElementById('gp-rel');
+  if(!rail||!cur){ if(wrap)wrap.hidden=true; return; }
+  var folder=(cur.giftName||cur.gift||cur.title)||'';
+  if(!folder){ wrap.hidden=true; return; }
+  _varStopAll(); rail.innerHTML='<div class="ga-empty" style="padding:12px">…</div>'; wrap.hidden=false;
+  api('/nft/models/'+encodeURIComponent(folder),'GET').then(function(d){
+    var list=(d&&d.models)||[];
+    if(!list.length){ wrap.hidden=true; return; }
+    rail.innerHTML=list.map(function(m,i){
+      return '<div class="gp-rel-it gp-var" data-i="'+i+'"><div class="v" data-anim="'+esc(m.anim)+'"></div>'
+        +'<div class="n">'+esc(m.name)+(m.rar?(' · '+fa(m.rar)+'٪'):'')+'</div></div>';
+    }).join('');
+    /* هر آیتم را با IntersectionObserver دیرباز لاتی می‌کنیم تا همهٔ مدل‌ها یک‌جا رندر نشوند. */
+    var obs = ('IntersectionObserver' in window) ? new IntersectionObserver(function(es){
+      es.forEach(function(en){ if(en.isIntersecting){ _varPlay(en.target); obs.unobserve(en.target); } });
+    },{root:rail,threshold:.3}) : null;
+    rail.querySelectorAll('.v').forEach(function(v){ if(obs) obs.observe(v); else _varPlay(v); });
+  });
+}
+function _varPlay(v){
+  var url=v.getAttribute('data-anim'); if(!url) return;
+  fetchLottieJson(url).then(function(data){
+    var a=lottie.loadAnimation({container:v,renderer:'svg',loop:true,autoplay:true,animationData:data});
+    _varAnims.push(a);
+  }).catch(function(){ v.innerHTML='<div style="font-size:34px;line-height:52px">🎁</div>'; });
+}
+function openSheet(){
+  document.getElementById('gp-scrim').classList.add('on');
+  document.getElementById('gp-sheet').classList.add('on');
+  document.body.style.overflow='hidden';
+}
+function openBuy(i){
+  const g=gridList[i]; if(!g) return; curBuy=g;
+  const bg=g.collect&&g.collect.bg;
+  const sheet=document.getElementById('gp-sheet');
+  sheet.style.background=bg?('linear-gradient(175deg,'+bg.c+' 0%,'+bg.e+' 55%,'+bg.p+' 100%)'):'';
+  const pel=document.getElementById('gp-pattern');
+  const purl=(g.collect&&g.collect.sym&&g.collect.sym.url)?g.collect.sym.url:'';
+  pel.style.backgroundImage=purl?('url("'+purl+'")'):'none';
+  document.getElementById('gp-s-title').textContent=g.title;
+  const subParts=[];
+  if(g.collect&&g.collect.mdl) subParts.push(g.collect.mdl.name);
+  else if(g.model && g.model!=='Original') subParts.push(g.model);
+  if(bg&&bg.name) subParts.push(bg.name);
+  document.getElementById('gp-s-sub').textContent=subParts.join(' · ');
+  const price=g.priceRial>0?money(g.priceRial):'به‌زودی';
+  let chips=attrChip(SVG.tag, rarLabel(g.rarity)||'گیفت', true);
+  if(g.collect&&g.collect.sym) chips+=attrChip(SVG.star, g.collect.sym.name+' — '+fa(g.collect.sym.rar)+'٪');
+  if(bg) chips+=attrChip(SVG.drop, bg.name+' — '+fa(bg.rar)+'٪');
+  if(g.collectionTitle) chips+=attrChip(SVG.star, g.collectionTitle, false);
+  chips+=attrChip(SVG.coin, price, true);
+  document.getElementById('gp-attrs').innerHTML=chips;
+  /* دستهٔ بیست‌ودوم: «روی یک گیفت کلیک شد مابقی گیفت‌هایی که در پوشهٔ models و سپس پوشهٔ گیفتِ
+     مورد نظر هستند با فرمت TGS نمایش داده بشن» — ریلِ زیرِ شیت واریانت‌های (مدل‌های) همان گیفت را
+       از /nft/models/<gift> می‌گیرد و هر کدام را متحرکِ TGS نشان می‌دهد، نه گیفت‌های متفاوتِ دیگر. */
+  renderVariants(g);
+  document.getElementById('gp-s-to').value=''; document.getElementById('gp-s-msg').value='';
+  const buyBtn=document.getElementById('gp-s-buy');
+  buyBtn.disabled=!SHOP_OPEN||!(g.priceRial>0);
+  buyBtn.textContent=!SHOP_OPEN?'فروشگاه موقتاً غیرفعال است':(g.priceRial>0?'خرید با درگاه':'فعلاً قابل خرید نیست');
+  document.querySelector('.tg-buy').style.display=(g.priceRial>0)?'':'none';
+  openSheet();
+  playAnim(g.anim,g.tgs);
+}
+function gpCloseSheet(){
+  document.getElementById('gp-sheet').classList.remove('on');
+  document.getElementById('gp-scrim').classList.remove('on');
+  document.body.style.overflow='';
+  stopAnim();
+  _varStopAll();   /* دستهٔ بیست‌ودوم: لاتی‌های واریانت را هم نابود کن تا نشت نکنند */
+  var w=document.getElementById('gp-rel-wrap'); if(w)w.hidden=true;
+}
+function gpBuy(){
+  if(!curBuy) return;
+  if(!SHOP_OPEN){ toast('فروشگاه گیفت موقتاً غیرفعال است؛ خرید تا اطلاع ثانوی ممکن نیست'); return; }
+  if(!TOKEN){ toast('برای خرید وارد حساب شوید'); return; }
+  if(!(curBuy.priceRial>0)){ toast('خرید ریالی برای این گیفت فعال نیست'); return; }
+  const btn=document.getElementById('gp-s-buy'); btn.disabled=true;
+  const to=document.getElementById('gp-s-to').value.trim().replace(/^@/,'');
+  const msg=document.getElementById('gp-s-msg').value.trim();
+  api('/api/nft/pay/request','POST',{giftKey:curBuy.key,collectionId:curBuy.collectionId||'',collectionItemId:curBuy.collectionItemId||'',toUsername:to,message:msg}).then(function(d){
+    if(d && d.success && d.url){ location.href=d.url; }
+    else { toast((d&&d.error)||'خطا در اتصال به درگاه'); btn.disabled=false; }
+  });
+}
+function loadMyGifts(){
+  const el=document.getElementById('gp-mygifts');
+  if(!TOKEN || !ME){ el.innerHTML='<div class="gp-empty">برای فروش وارد حساب شوید</div>'; return; }
+  api('/api/gifts/user/'+encodeURIComponent(ME.username)).then(function(d){
+    myGifts=(d && d.gifts)||[];
+    if(!myGifts.length){ el.innerHTML='<div class="gp-empty">گیفتی نداری</div>'; return; }
+    el.innerHTML=myGifts.map(function(g,i){
+      const thumb=g.png?'<img class="gp-thumb" src="'+esc(g.png)+'" onerror="this.style.display=\'none\'">':'<div style="font-size:52px">'+(g.emoji||'🎁')+'</div>';
+      const _up=(g.upgraded===true);
+      return '<div class="gp-card" style="cursor:default">'+thumb
+        +'<div class="gp-name">'+esc(g.title)+'</div><div class="gp-price">#'+fa(g.serial)+'</div>'
+        +(_up?'<button class="gp-mg-sell" onclick="openSell('+i+')">فروش نقدی</button>'
+          :'<button class="gp-mg-sell" disabled title="برای فروش نقدی، ابتدا گیفت را در برنامه ارتقا دهید">ابتدا ارتقا دهید</button>')+'</div>';
+    }).join('');
+  });
+}
+function openSell(i){
+  const g=myGifts[i]; if(!g) return;
+  if(g.upgraded!==true){ toast('برای فروش نقدی، ابتدا گیفت را در برنامه ارتقا دهید'); return; }
+  curSell=g;
+  document.getElementById('gp-sell-title').textContent='فروش «'+g.title+'»';
+  document.getElementById('gp-sell-price').value='';
+  document.getElementById('gp-sell-card').value='';
+  document.getElementById('gp-sell-holder').value='';
+  document.getElementById('gp-sellsheet').hidden=false;
+}
+function gpCloseSell(){ document.getElementById('gp-sellsheet').hidden=true; }
+function gpSellSubmit(){
+  if(!curSell) return;
+  if(curSell.upgraded!==true){ toast('برای فروش نقدی، ابتدا گیفت را در برنامه ارتقا دهید'); return; }
+  const price=parseInt(faToEn(document.getElementById('gp-sell-price').value).replace(/[^0-9]/g,''),10)||0;
+  const card=faToEn(document.getElementById('gp-sell-card').value).replace(/[^0-9]/g,'');
+  const holder=document.getElementById('gp-sell-holder').value.trim();
+  if(price<10000){ toast('مبلغ نامعتبر است'); return; }
+  if(card.length<16){ toast('شماره کارت ۱۶ رقمی را کامل وارد کنید'); return; }
+  const btn=document.getElementById('gp-sell-go'); btn.disabled=true;
+  api('/api/giftpay/sell-request','POST',{ugiftId:curSell.id,priceRial:price,card:card,holder:holder}).then(function(d){
+    btn.disabled=false;
+    if(d && d.success){ gpCloseSell(); toast('درخواست ثبت شد؛ منتظر تأیید مدیر باشید'); gpTab('mine'); }
+    else toast((d&&d.error)||'خطا');
+  });
+}
+function loadMySales(){
+  const el=document.getElementById('gp-mysales');
+  if(!TOKEN){ el.innerHTML='<div class="gp-empty">وارد حساب شوید</div>'; return; }
+  api('/api/giftpay/my-sales').then(function(d){
+    const list=(d && d.sales)||[];
+    if(!list.length){ el.innerHTML='<div class="gp-empty">درخواستی ثبت نکرده‌ای</div>'; return; }
+    const LB={pending:'در انتظار بررسی',paid:'پرداخت شد',rejected:'رد شده'};
+    el.innerHTML=list.map(function(s){
+      return '<div class="gp-sale"><div class="t"><b>'+esc(s.title)+'</b><small>#'+fa(s.serial)+' · '+money(s.rial)+' · کارت '+esc(s.card)+(s.note?(' · '+esc(s.note)):'')+'</small></div>'
+        +'<span class="gp-badge '+esc(s.status)+'">'+(LB[s.status]||esc(s.status))+'</span></div>';
+    }).join('');
+  });
+}
+loadMe().then(loadCatalog);
+</script>
+</body>
+</html>
+
+
+

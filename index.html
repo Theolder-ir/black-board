@@ -1,0 +1,2801 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120826">
+<!-- Force WebView to always fetch fresh JS/CSS (no stale cache) -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>BlackBoard | بلک بورد</title>
+<!-- Favicon برای نمایش در تب مرورگر -->
+<link rel="icon" type="image/png" sizes="32x32" href="/cdn/logo-icon.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/cdn/logo-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/cdn/logo-icon.png">
+<!-- Preload fonts -->
+<link rel="preload" href="/fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/fonts/Vazirmatn-Bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/fonts/GreatVibes-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/assets/game/style-base.css" as="style">
+<link rel="preload" href="/cdn/background.png" as="image" fetchpriority="high">
+<link rel="preload" href="/cdn/logo-blackboard.png" as="image" fetchpriority="high">
+<link rel="preload" href="/cdn/logo-icon.png" as="image">
+<link rel="preload" href="/cdn/bg-black.png" as="image">
+
+<link rel="stylesheet" href="/assets/game/style-base.css">
+<link rel="stylesheet" href="/assets/game/style-chat.css">
+<link rel="stylesheet" href="/assets/game/style-profile.css">
+<link rel="stylesheet" href="/assets/game/style-extra.css">
+<link rel="stylesheet" href="/assets/game/surfaces.css">
+<link rel="stylesheet" href="/assets/game/navigation.css">
+<link rel="stylesheet" href="/assets/chat/room-voice.css">
+<link rel="stylesheet" href="/assets/chat/media.css">
+<link rel="stylesheet" href="/assets/chat/telegram.css">
+<!-- importmap برای ماژول‌های سه‌بعدیِ شطرنج (three + addons) — این نقشهٔ ایمپورت باید پیش از هر ماژول‌ اس‌جی‌اس بار شود. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "/chess/build/three.module.js",
+    "three/addons/": "/chess/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<script>
+(function () {
+  try {
+    var m = document.cookie.match(/(?:^|; )bb_day=([^;]*)/);
+    if (m && decodeURIComponent(m[1]) === '1') {
+      document.body.className += ' day-mode';
+      var t = document.querySelector('meta[name="theme-color"]');
+      if (t) t.setAttribute('content', '#f7f3fe');
+    }
+  } catch (e) {}
+})();
+</script>
+
+<!-- ====== SPLASH SCREEN ====== -->
+<div class="splash-screen" id="splash-screen">
+  <div class="splash-bg"></div>
+  <div class="splash-content">
+    <div class="splash-logo">
+      <img class="img-key-black" id="splash-logo-img" src="/cdn/logo-blackboard.png" data-fallback-src="/cdn/logo-icon.png" alt="BlackBoard" width="120" height="120" fetchpriority="high" decoding="sync">
+    </div>
+    <div class="splash-title">BlackBoard</div>
+    <div class="splash-sub">بلک بورد</div>
+    <div class="splash-status" id="splash-status">در حال اتصال...</div>
+    <div class="splash-dots">
+      <div class="splash-dot"></div>
+      <div class="splash-dot"></div>
+      <div class="splash-dot"></div>
+    </div>
+    <button class="splash-retry" id="splash-retry" style="display:none;" onclick="retrySplashConnection()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      <span>اتصال مجدد</span>
+    </button>
+  </div>
+</div>
+
+<script>
+/* Persistent art store. The HTTP cache alone was not enough here: the splash art is heavy
+   PNG work and Android WebView evicts its disk cache aggressively, so a cold start kept
+   re-downloading it. Cache API storage survives that, and the gradient underlay means
+   nothing flashes white while this resolves. */
+(function () {
+  var ART = ['/cdn/logo-blackboard.png', '/cdn/background.png', '/cdn/logo-icon.png', '/cdn/bg-black.png', '/cdn/playboard-banner.png', '/cdn/verified.png'];
+  if (typeof caches === 'undefined' || !window.URL || !URL.createObjectURL) return;
+  function apply(url, objUrl) {
+    if (url.indexOf('logo-blackboard') !== -1) {
+      var img = document.getElementById('splash-logo-img');
+      if (img && !img.dataset.artApplied) { img.dataset.artApplied = '1'; img.src = objUrl; }
+    } else if (url.indexOf('background') !== -1) {
+      var bgs = document.querySelectorAll('.splash-bg');
+      for (var i = 0; i < bgs.length; i++) {
+        var day = document.body.classList.contains('day-mode');
+        bgs[i].style.backgroundImage = day
+          ? "linear-gradient(180deg,#f7f3fe 0%,#e9dcfc 55%,#efe7fc 100%)"
+          : "url('" + objUrl + "'), linear-gradient(180deg,#1a0d3e 0%,#4a2d8e 50%,#2a1850 100%)";
+      }
+    }
+  }
+  function warm(cache, url) {
+    return cache.match(url).then(function (hit) {
+      if (hit) return hit.blob().then(function (b) { apply(url, URL.createObjectURL(b)); });
+      // force-cache reuses whatever the preload hint already pulled down.
+      return fetch(url, { cache: 'force-cache' }).then(function (res) {
+        if (!res || !res.ok) return;
+        cache.put(url, res.clone()).catch(function () {});
+        return res.blob().then(function (b) { apply(url, URL.createObjectURL(b)); });
+      });
+    }).catch(function () {});
+  }
+  // Keyed by the stylesheet's build stamp, so a released artwork change drops the old copies
+  // instead of pinning them forever.
+  var link = document.querySelector('link[rel="stylesheet"][href*="style.css"]');
+  var KEY = 'bb-art-' + ((link && link.getAttribute('href')) || 'v0');
+  caches.keys().then(function (names) {
+    names.forEach(function (n) { if (n.indexOf('bb-art-') === 0 && n !== KEY) caches.delete(n); });
+  }).catch(function () {});
+  caches.open(KEY).then(function (cache) {
+    ART.forEach(function (u) { warm(cache, u); });
+  }).catch(function () {});
+  // The splash store is also the persistent store for the frequently reused profile assets.
+  // client.js opens the same Cache API independently, so a WebView reload keeps these bytes.
+
+})();
+</script>
+
+<!-- ====== MAINTENANCE OVERLAY ====== -->
+<div class="splash-screen hidden" id="maintenance-screen" style="z-index:10000;">
+  <div class="splash-bg"></div>
+  <div class="splash-content">
+    <div style="font-size:64px; margin-bottom:10px;">🛠️</div>
+    <div class="splash-title" id="maint-title">در حال تعمیرات</div>
+    <div class="splash-status" id="maint-body" style="max-width:300px; line-height:1.7; margin-top:14px;">سایت موقتاً در دست تعمیر و بروزرسانی است.</div>
+    <div id="maint-buttons" style="display:flex; flex-direction:column; gap:10px; margin-top:20px; width:100%; max-width:280px;"></div>
+  </div>
+</div>
+
+<!-- ====== UPDATE DIALOG ======
+     Shown when /api/version reports a build newer than the one this client
+     adopted. Tapping the button clears stale caches/state and reloads with a
+     cache-busted URL, so the user never has to clear cookies or site data. -->
+<div class="update-overlay" id="update-overlay">
+  <div class="update-card">
+    <div class="update-glow" aria-hidden="true"></div>
+    <div class="update-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-3-6.7"/>
+        <path d="M21 3v6h-6"/>
+      </svg>
+    </div>
+    <div class="update-title">نسخه جدید موجود است</div>
+    <div class="update-ver">نسخه <span id="upd-ver">—</span></div>
+    <div class="update-notes" id="upd-notes">نسخه جدید آماده است.</div>
+    <button class="update-btn" id="upd-go">بروزرسانی و راه‌اندازی مجدد</button>
+    <div class="update-hint">اطلاعات حساب و ورود شما حفظ می‌شود.</div>
+  </div>
+</div>
+
+<!-- ====== AVATAR CROP DIALOG (top-level, NOT nested inside .page — that nesting was the bug:
+     .page has its own z-index stacking context that caps any descendant below the header/bottom-nav
+     regardless of the descendant's own z-index) ====== -->
+<div class="announce-overlay" id="avatar-crop-overlay" style="z-index:10050; display:none;">
+  <div class="avatar-crop-card">
+    <div class="announce-title" style="margin-bottom:10px;">برش تصویر پروفایل</div>
+    <div id="ac-stage" style="position:relative; width:260px; height:260px; margin:14px auto; border-radius:50%; overflow:hidden; background:#000; touch-action:none; cursor:grab;">
+      <canvas id="ac-canvas" width="260" height="260" style="display:block;"></canvas>
+    </div>
+    <input type="range" id="ac-zoom" min="100" max="300" value="100" style="width:90%; margin:6px auto; display:block;">
+    <div style="display:flex; gap:10px; margin-top:14px;">
+      <button class="announce-action-btn" style="background:rgba(255,255,255,0.15); color:#fff;" onclick="cancelAvatarCrop()">انصراف</button>
+      <button class="announce-action-btn" onclick="confirmAvatarCrop()">تایید و آپلود</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== TERMS & PRIVACY PAGE (3D) ====== -->
+<div class="terms-page" id="terms-page" style="display:none;">
+  <div class="terms-topbar">
+    <button class="terms-back-btn" onclick="closeTermsPage()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <span class="terms-topbar-title">قوانین و حریم خصوصی</span>
+  </div>
+  <div class="terms-scroll">
+    <div class="terms-hero">
+      <div class="terms-hero-icon-wrap">
+        <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="#fff" stroke-width="1.6">
+          <path d="M12 2 4 5v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V5l-8-3z" fill="rgba(255,255,255,0.18)"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div class="terms-hero-title">قوانین استفاده و حریم خصوصی</div>
+      <div class="terms-hero-sub">لطفاً پیش از استفاده از BlackBoard این موارد را با دقت بخوانید</div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">📋</div>
+      <div class="terms-card-title">۱. پذیرش قوانین</div>
+      <div class="terms-card-body">با ثبت‌نام و استفاده از BlackBoard، شما می‌پذیرید که به این قوانین و سیاست حریم خصوصی پایبند باشید. در صورت عدم موافقت با هرکدام از موارد زیر، لطفاً از ادامه ثبت‌نام و استفاده از اپلیکیشن صرف‌نظر کنید.</div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">🙋</div>
+      <div class="terms-card-title">۲. قوانین رفتاری</div>
+      <div class="terms-card-body">
+        ارسال محتوای توهین‌آمیز، نژادپرستانه، خشونت‌آمیز یا غیراخلاقی در گفتگوها، نام کاربری و تصویر پروفایل ممنوع است.<br>
+        مزاحمت، اسپم، تبلیغات ناخواسته و تلاش برای فریب سایر کاربران مجاز نیست.<br>
+        جا زدن خود به‌جای ناظر/پشتیبان/سازنده یا هرگونه تلاش برای دسترسی غیرمجاز به اکانت دیگران ممنوع است.<br>
+        نقض این قوانین می‌تواند منجر به اخطار، مسدودسازی موقت یا حذف دائمی حساب کاربری شود.
+      </div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">🪙</div>
+      <div class="terms-card-title">۳. سکه، پرمیوم و خریدها</div>
+      <div class="terms-card-body">
+        سکه و اشتراک پرمیوم صرفاً ارزش درون‌برنامه‌ای دارند و قابل تبدیل به پول نقد یا انتقال خارج از اپلیکیشن نیستند.<br>
+        خریدهای انجام‌شده (با سکه یا پول واقعی از طریق درگاه پرداخت) قابل بازگشت نیستند، مگر در موارد خطای فنی اثبات‌شده.<br>
+        مدیریت BlackBoard حق دارد در صورت سوءاستفاده یا تخلف، موجودی سکه/پرمیوم حساب را تعلیق یا تنظیم مجدد کند.
+      </div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">🔒</div>
+      <div class="terms-card-title">۴. حریم خصوصی و داده‌ها</div>
+      <div class="terms-card-body">
+        اطلاعاتی مانند نام کاربری، شماره موبایل (برای تایید OTP)، تصویر پروفایل و پیام‌های ارسالی برای ارائه خدمات اپلیکیشن ذخیره می‌شود.<br>
+        شماره موبایل شما تنها برای احراز هویت، ورود امن و اطلاع‌رسانی‌های ضروری استفاده می‌شود و در اختیار اشخاص ثالث قرار نمی‌گیرد.<br>
+        پیام‌های خصوصی شما توسط کاربران دیگر (غیر از طرفین گفتگو) قابل مشاهده نیست؛ تیم ناظر تنها در صورت گزارش تخلف و طبق رویه بررسی شکایات به محتوا دسترسی پیدا می‌کند.<br>
+        می‌توانید با مراجعه به تنظیمات حساب، نسبت به حذف حساب و داده‌های مرتبط با آن اقدام کنید.
+      </div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">⚖️</div>
+      <div class="terms-card-title">۵. تغییرات قوانین</div>
+      <div class="terms-card-body">
+        این قوانین ممکن است در آینده به‌روزرسانی شوند. در صورت تغییرات مهم، از طریق اطلاع‌رسانی درون‌برنامه به شما اعلام خواهد شد. ادامه استفاده از اپلیکیشن پس از این تغییرات به‌معنای پذیرش نسخه جدید قوانین است.
+      </div>
+    </div>
+
+    <div class="terms-card">
+      <div class="terms-card-icon">✉️</div>
+      <div class="terms-card-title">۶. تماس با ما</div>
+      <div class="terms-card-body">برای هرگونه سوال درباره قوانین یا حریم خصوصی، از بخش پشتیبانی داخل اپلیکیشن با تیم BlackBoard در ارتباط باشید.</div>
+    </div>
+
+    <div style="height:30px;"></div>
+  </div>
+</div>
+
+<!-- ====== LOGIN PAGE ====== -->
+<div class="auth-page" id="login-page" style="display:none;">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <img class="img-key-black" src="/cdn/logo-blackboard.png" data-fallback-src="/cdn/logo-icon.png" alt="">
+    </div>
+    <div class="logo-title">BlackBoard</div>
+    <div class="logo-sub">بلک بورد — بازی نقاشی و چت</div>
+    <div class="field"><input id="login-phone" type="tel" placeholder="شماره موبایل (09xxxxxxxxx)" maxlength="11"></div>
+    <div class="field" id="login-pass-field" style="display:none;"><input id="login-password" type="password" placeholder="رمز عبور"></div>
+
+    <div class="field" id="login-otp-field" style="display:none;">
+      <div style="display:flex; gap:6px; justify-content:center; direction:ltr;">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="0">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="1">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="2">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="3">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="4">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-idx="5">
+      </div>
+      <div style="text-align:center; font-size:11px; color:var(--text-dim); margin-top:6px;">📩 لطفاً کد ۶ رقمی پیامک شده را وارد کنید</div>
+      <button id="login-resend-btn" disabled style="width:100%; margin-top:8px; padding:10px; border-radius:12px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:var(--text-dim); font-size:13px; cursor:pointer; font-family:inherit;">ارسال مجدد (60s)</button>
+    </div>
+
+    <button class="btn-3d primary" id="login-continue-btn">ادامه ←</button>
+    <button class="btn-3d primary" id="login-btn" style="display:none;">🎮 ورود به بازی</button>
+    <button class="btn-3d blue" id="login-otp-btn" style="margin-top:8px; display:none;">🔑 فراموشی رمز عبور</button>
+    <button class="btn-3d" id="login-back-btn" style="margin-top:8px; display:none; background:rgba(255,255,255,0.1);">→ تغییر شماره</button>
+    <div class="auth-error" id="login-error"></div>
+    <div class="auth-switch">حساب ندارید؟ <a href="#" id="show-register">ثبت‌نام</a></div>
+  </div>
+</div>
+
+<!-- ====== REGISTER PAGE ====== -->
+<div class="auth-page" id="register-page" style="display:none;">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <img class="img-key-black" src="/cdn/logo-blackboard.png" data-fallback-src="/cdn/logo-icon.png" alt="">
+    </div>
+    <div class="logo-title">عضویت</div>
+    <div class="logo-sub" id="reg-sub">شماره موبایل خود را وارد کنید</div>
+
+    <!-- Step 1: Phone -->
+    <div id="reg-step-1">
+      <div class="field"><input id="reg-phone" type="tel" placeholder="09xxxxxxxxx" maxlength="11"></div>
+      <div class="field">
+        <label style="font-size:12px; color:var(--text-dim); display:block; margin-bottom:6px;">استان خود را انتخاب کنید:</label>
+        <div class="province-spinner" id="province-spinner" onclick="toggleProvinceList()">
+          <span id="province-selected-label">تهران</span>
+          <span style="margin-right:auto;">▼</span>
+        </div>
+        <div class="province-list" id="province-list"></div>
+      </div>
+      <div class="rules-row" onclick="toggleRules()">
+        <div class="rules-check" id="rules-check"></div>
+        <span style="font-size:13px;">قوانین و <a href="javascript:void(0)" onclick="event.stopPropagation(); openTermsPage();" style="color:#3b82f6; text-decoration:underline; font-weight:700;">حریم خصوصی</a> را قبول دارم</span>
+      </div>
+      <div class="field" id="reg-direct-pass-field" style="display:none;"><input id="reg-direct-password" type="password" placeholder="رمز عبور دلخواه (حداقل ۴ کاراکتر)"></div>
+      <div class="field" id="reg-direct-pass2-field" style="display:none;"><input id="reg-direct-password2" type="password" placeholder="تکرار رمز"></div>
+      <!-- Item 21: the invite code by hand. Optional, and collapsed by default so it does not read as
+           a requirement, because most people signing up were not invited by anybody. This is the only
+           way a code survives an app-store install - nothing is shared across that - so it has to be
+           reachable even though fillInviteRefField() usually fills it in on its own. -->
+      <div class="field invite-code-field">
+        <button type="button" class="invite-code-toggle" id="reg-invite-toggle"
+                onclick="var w=document.getElementById('reg-invite-wrap'); var open=w.style.display==='none'; w.style.display=open?'block':'none'; this.classList.toggle('open', open); if(open){try{document.getElementById('reg-invite-code').focus();}catch(_e){}}">
+          🎁 کد دعوت دارید؟
+        </button>
+        <div id="reg-invite-wrap" style="display:none; margin-top:8px;">
+          <input id="reg-invite-code" type="text" maxlength="16" dir="ltr" autocomplete="off"
+                 autocapitalize="characters" spellcheck="false" placeholder="INVITE CODE"
+                 style="text-transform:uppercase; text-align:center; letter-spacing:2px;">
+          <div class="invite-code-hint">با کد دعوت یک دوست، ۵۰ بلک جم هدیه می‌گیرید</div>
+        </div>
+      </div>
+      <button class="btn-3d primary" id="send-otp-btn">📱 ارسال کد تأیید</button>
+    </div>
+
+    <!-- Step 2: OTP -->
+    <div id="reg-step-2" style="display:none;">
+      <div style="display:flex; gap:6px; justify-content:center; direction:ltr; margin-bottom:14px;">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="0">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="1">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="2">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="3">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="4">
+        <input class="otp-box" type="tel" maxlength="1" data-otp-reg-idx="5">
+      </div>
+      <div style="text-align:center; font-size:12px; color:var(--text-dim); margin-bottom:10px;">📩 لطفاً کد ۶ رقمی پیامک شده را وارد کنید</div>
+      <button id="reg-resend-btn" disabled style="width:100%; margin-bottom:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:var(--text-dim); font-size:13px; cursor:pointer; font-family:inherit;">ارسال مجدد (60s)</button>
+      <div class="field"><input id="reg-password" type="password" placeholder="رمز عبور دلخواه (حداقل ۴ کاراکتر)"></div>
+      <div class="field"><input id="reg-password2" type="password" placeholder="تکرار رمز"></div>
+      <button class="btn-3d success" id="verify-otp-btn">✨ تأیید و ایجاد حساب</button>
+      <button class="btn-3d glass" id="reg-back-btn" style="margin-top:6px; font-size:14px;" onclick="backToStep1()">← بازگشت</button>
+    </div>
+
+    <div class="auth-error" id="reg-error"></div>
+    <div class="auth-switch">حساب دارید؟ <a href="#" id="show-login">ورود</a></div>
+  </div>
+</div>
+
+<!-- ====== MAIN APP ====== -->
+<div class="app" id="chat-app" style="display:none;">
+
+  <div class="topbar">
+    <div class="tb-panel">
+      <button type="button" class="tb-avatar-block" onclick="showMyProfile()" aria-label="پروفایل من">
+        <span class="tb-shield">
+          <span class="tb-shield-inner"><img id="tb-avatar-img" alt=""><span id="tb-avatar-init"></span></span>
+          <span class="tb-shield-crown" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="12" height="12"><path d="M3 18l2-9 4 4 3-8 3 8 4-4 2 9z" fill="#ffd54f" stroke="#8a5a00" stroke-width="1.2"/></svg>
+          </span>
+        </span>
+      </button>
+      <div class="tb-brand-col">
+        <div class="brand">BlackBoard</div>
+        <div class="tb-level-badge"><img src="/cdn/level.png" alt="" onerror="this.style.display='none'" class="tb-level-img"><span id="tb-level-num">۱</span></div>
+      </div>
+      <div class="tb-pills">
+        <button type="button" class="tb-coin-pill" onclick="goto('shop')" aria-label="فروشگاه" aria-describedby="me-coins">
+          <img class="tb-pill-ic" src="/cdn/coin.png" alt="" data-fallback="🪙">
+          <bdi class="tb-balance" id="me-coins" dir="ltr">۰</bdi>
+          <span class="tb-coin-plus" aria-hidden="true">+</span>
+        </button>
+        <button type="button" class="tb-gem-pill" onclick="goto('shop')" aria-label="موجودی بلک جم و فروشگاه" aria-describedby="me-gems">
+          <img class="tb-pill-ic" src="/cdn/gem.png" alt="" data-fallback="💎">
+          <bdi class="tb-balance" id="me-gems" dir="ltr">۰</bdi>
+        </button>
+        <button type="button" class="tb-notif-btn" id="tb-notif-btn" onclick="toggleNotifications()" aria-label="اعلان‌ها" aria-controls="notif-panel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 1 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+          <span class="dot" id="notif-dot" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="notif-panel" id="notif-panel">
+      <div class="notif-head">
+        <h3>🔔 اعلان‌ها</h3>
+        <button type="button" class="notif-clear" onclick="clearAllNotifications()">پاک کردن همه</button>
+        <button type="button" class="notif-x" onclick="toggleNotifications()" aria-label="بستن">
+          <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div id="notif-list"></div>
+    </div>
+  </div>
+
+  <!-- ====== PLAYBOARD ====== -->
+  <div class="page active" id="page-playboard" role="tabpanel" aria-labelledby="bbn-tab-playboard">
+    <div class="bb-match-offers" id="match-offers-playboard" hidden aria-label="درخواست‌های بازی از گپ"></div>
+
+    <!-- دستهٔ بیست‌ویکم: صفحهٔ پلی‌بورد بازچینی شد — فقط اسلایدرِ کمانیِ چهارحالت (بالا)
+         و بخشِ کارت‌های «بازی‌های آنلاین» از games.html مانده‌اند؛ بقیهٔ آیتم‌ها حذف شدند. -->
+
+    <!-- اسلایدر سه‌بعدی کمانی بازی‌ها: چهار حالتِ واقعیِ بلک‌بورد با نام/عکسِ درست -->
+    <div class="pb-slider-section" aria-label="اسلایدر بازی‌ها">
+      <div class="pb-slider-stage" id="pb-slider-stage">
+        <div class="game-list pb-slider-track" id="pb-slider-track">
+          <!-- کارت ۱: نبرد گروهی (آبی - وسط پیش‌فرض) -->
+          <article class="gc-card gc2-card gc2-theme-blue is-center" data-slide-idx="0" data-mode="scoring" data-game-system="blackboard" data-gcat="battle" role="button" tabindex="0" onclick="handlePbSlideClick(event, 0, 'scoring')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showGameModeDetail('scoring')}">
+            <div class="gc2-inner">
+              <div class="gc2-rays" aria-hidden="true"></div>
+              <div class="gc2-header">
+                <div class="gc-title gc2-title">نبرد گروهی</div>
+                <div class="gc2-prize-pill">
+                  <span class="gc2-prize-lbl">جایزه</span>
+                  <b class="gc2-prize-val">۷</b>
+                  <span class="gc2-dice-ic" aria-hidden="true"></span>
+                </div>
+              </div>
+              <div class="gc-art gc2-art" data-domino-scene="podium">
+                <img src="/cdn/mode-scoring.png" alt="" class="gc-img gc2-fallback-img" data-fallback="👥">
+              </div>
+              <div class="gc2-footer" onclick="event.stopPropagation(); showGameModeDetail('scoring')">
+                <span class="gc2-new-badge">محبوب</span>
+                <span class="gc-go gc2-cta-text">شروع</span>
+              </div>
+              <span class="gc2-hidden-eco" hidden><b class="gm-fee">۷</b><b class="gm-xpnum">۳</b></span>
+            </div>
+            <div class="gc2-timer-pill">
+              <span class="gc2-timer-txt" data-countdown="73113">تا پایان: ۲۰:۱۸:۳۳</span>
+              <span class="gc2-timer-clock" aria-hidden="true"></span>
+            </div>
+          </article>
+
+          <!-- کارت ۲: جام حذفی (نارنجی - راست) -->
+          <article class="gc-card gc2-card gc2-theme-orange is-right" data-slide-idx="1" data-mode="elimination" data-game-system="blackboard" data-gcat="battle" role="button" tabindex="0" onclick="handlePbSlideClick(event, 1, 'elimination')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showGameModeDetail('elimination')}">
+            <div class="gc2-inner">
+              <div class="gc2-rays" aria-hidden="true"></div>
+              <div class="gc2-header">
+                <div class="gc-title gc2-title">جام حذفی</div>
+                <div class="gc2-prize-pill">
+                  <span class="gc2-prize-lbl">جایزه</span>
+                  <b class="gc2-prize-val">۱۰</b>
+                  <span class="gc2-dice-ic" aria-hidden="true"></span>
+                </div>
+              </div>
+              <div class="gc-art gc2-art" data-domino-scene="runner">
+                <img src="/cdn/mode-elimination.png" alt="" class="gc-img gc2-fallback-img" data-fallback="🏆">
+              </div>
+              <div class="gc2-footer" onclick="event.stopPropagation(); showGameModeDetail('elimination')">
+                <span class="gc2-new-badge">جدید</span>
+                <span class="gc-go gc2-cta-text">شروع</span>
+              </div>
+              <span class="gc2-hidden-eco" hidden><b class="gm-fee">۱۰</b><b class="gm-xpnum">۴</b></span>
+            </div>
+            <div class="gc2-timer-pill">
+              <span class="gc2-timer-txt" data-countdown="26391">تا پایان: ۷:۱۹:۵۱</span>
+              <span class="gc2-timer-clock" aria-hidden="true"></span>
+            </div>
+          </article>
+
+          <!-- کارت ۳: میدان نقاشان دوستانه (سبز) -->
+          <article class="gc-card gc2-card gc2-theme-green is-back" data-slide-idx="2" data-mode="friendly" data-game-system="blackboard" data-gcat="skill" role="button" tabindex="0" onclick="handlePbSlideClick(event, 2, 'friendly')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showGameModeDetail('friendly')}">
+            <div class="gc2-inner">
+              <div class="gc2-rays" aria-hidden="true"></div>
+              <div class="gc2-header">
+                <div class="gc-title gc2-title">میدان نقاشان</div>
+                <div class="gc2-prize-pill">
+                  <span class="gc2-prize-lbl">جایزه</span>
+                  <b class="gc2-prize-val">۸</b>
+                  <span class="gc2-dice-ic" aria-hidden="true"></span>
+                </div>
+              </div>
+              <div class="gc-art gc2-art" data-domino-scene="minecart">
+                <img src="/cdn/mode-friendly.png" alt="" class="gc-img gc2-fallback-img" data-fallback="🎨">
+              </div>
+              <div class="gc2-footer" onclick="event.stopPropagation(); showGameModeDetail('friendly')">
+                <span class="gc2-new-badge">جدید</span>
+                <span class="gc-go gc2-cta-text">شروع</span>
+              </div>
+              <span class="gc2-hidden-eco" hidden><b class="gm-fee">۸</b><b class="gm-xpnum">۴</b></span>
+            </div>
+            <div class="gc2-timer-pill">
+              <span class="gc2-timer-txt" data-countdown="21625">تا پایان: ۶:۰۰:۲۵</span>
+              <span class="gc2-timer-clock" aria-hidden="true"></span>
+            </div>
+          </article>
+
+          <!-- کارت ۴: دوئل (بنفش - چپ) -->
+          <article class="gc-card gc2-card gc2-theme-purple is-left" data-slide-idx="3" data-mode="competitive" data-game-system="blackboard" data-gcat="battle" role="button" tabindex="0" onclick="handlePbSlideClick(event, 3, 'competitive')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showGameModeDetail('competitive')}">
+            <div class="gc2-inner">
+              <div class="gc2-rays" aria-hidden="true"></div>
+              <div class="gc2-header">
+                <div class="gc-title gc2-title">دوئل</div>
+                <div class="gc2-prize-pill">
+                  <span class="gc2-prize-lbl">جایزه</span>
+                  <b class="gc2-prize-val">۴</b>
+                  <span class="gc2-dice-ic" aria-hidden="true"></span>
+                </div>
+              </div>
+              <div class="gc-art gc2-art" data-domino-scene="cowboy">
+                <img src="/cdn/mode-duel.png" alt="" class="gc-img gc2-fallback-img" data-fallback="🥊">
+              </div>
+              <div class="gc2-footer" onclick="event.stopPropagation(); showGameModeDetail('competitive')">
+                <span class="gc2-new-badge">جدید</span>
+                <span class="gc-go gc2-cta-text">شروع</span>
+              </div>
+              <span class="gc2-hidden-eco" hidden><b class="gm-fee">۴</b><b class="gm-xpnum">۲</b></span>
+            </div>
+            <div class="gc2-timer-pill">
+              <span class="gc2-timer-txt" data-countdown="45910">تا پایان: ۱۲:۴۵:۱۰</span>
+              <span class="gc2-timer-clock" aria-hidden="true"></span>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- کنترل‌ها و نقاط اسلایدر -->
+      <div class="pb-slider-controls">
+        <div class="pb-slider-dots" id="pb-slider-dots" role="tablist" aria-label="انتخاب کارت اسلایدر">
+          <button type="button" class="pb-slider-dot active" data-slide-dot="0" onclick="setPbSlide(0)" aria-label="نبرد گروهی"></button>
+          <button type="button" class="pb-slider-dot" data-slide-dot="1" onclick="setPbSlide(1)" aria-label="جام حذفی"></button>
+          <button type="button" class="pb-slider-dot" data-slide-dot="2" onclick="setPbSlide(2)" aria-label="میدان نقاشان"></button>
+          <button type="button" class="pb-slider-dot" data-slide-dot="3" onclick="setPbSlide(3)" aria-label="دوئل"></button>
+        </div>
+      </div>
+    </div>
+
+
+
+<section class="gz" aria-labelledby="gz-h">
+
+<!-- آیکونهای مشترک کارتها (نمایشی ندارند) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<radialGradient id="gS" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="#fff" stop-opacity=".1"/><stop offset=".6" stop-opacity="0"/><stop offset="1" stop-opacity=".55"/></radialGradient>
+<linearGradient id="gC"><stop offset="0" stop-opacity=".3"/><stop offset=".3" stop-color="#fff" stop-opacity=".5"/><stop offset=".6" stop-opacity="0"/><stop offset="1" stop-opacity=".4"/></linearGradient>
+<symbol id="die" viewBox="0 0 64 64"><path d="M32 5l23 12-23 12-23-12z" style="fill:var(--d1,#fff)"/><path d="M9 17l23 12v30L9 47z" style="fill:var(--d2,#dce3f3)"/><path d="M55 17L32 29v30l23-12z" style="fill:var(--d3,#b4c0dc)"/><g fill="#272b4a"><ellipse cx="32" cy="17" rx="3.4" ry="2"/><circle cx="16" cy="28.5" r="2.6"/><circle cx="25" cy="45" r="2.6"/><circle cx="49" cy="26" r="2.6"/><circle cx="43.5" cy="38" r="2.6"/><circle cx="38" cy="50" r="2.6"/></g></symbol>
+<symbol id="pawn" viewBox="0 0 64 64"><defs><g id="pw"><circle cx="32" cy="16" r="9"/><path d="M26 24h12c1 9 6 16 10 26H16c4-10 9-17 10-26z"/><rect x="11" y="49" width="42" height="11" rx="5.5"/></g></defs><use href="#pw" style="fill:var(--c)"/><use href="#pw" style="fill:url(#gC)"/></symbol>
+<symbol id="ball" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" style="fill:var(--c)"/><circle cx="10" cy="10" r="10" fill="url(#gS)"/></symbol>
+<symbol id="chk" viewBox="0 0 40 28"><path d="M2 12v5c0 5 8 9 18 9s18-4 18-9v-5z" style="fill:var(--c)"/><path d="M2 12v5c0 5 8 9 18 9s18-4 18-9v-5z" opacity=".35"/><ellipse cx="20" cy="12" rx="18" ry="10" style="fill:var(--c)"/><ellipse cx="20" cy="12" rx="11" ry="6" fill="none" stroke="#000" stroke-opacity=".18" stroke-width="2"/><ellipse cx="20" cy="12" rx="18" ry="10" fill="url(#gS)"/></symbol>
+<symbol id="spade" viewBox="0 0 20 22"><path d="M10 1C6 7 1 10 1 14a4.5 4.5 0 0 0 8 2.8C9 19 8 20 6.5 21h7C12 20 11 19 11 16.8A4.5 4.5 0 0 0 19 14c0-4-5-7-9-13z"/></symbol>
+<symbol id="gem" viewBox="0 0 64 64"><path d="M18 8h28l-6 16H24z" fill="#c9f8ff"/><path d="M18 8l6 16H4z" fill="#62deff"/><path d="M46 8l14 16H40z" fill="#2aa6f2"/><path d="M4 24h20l8 34z" fill="#1d86e0"/><path d="M24 24h16l-8 34z" fill="#58d2ff"/><path d="M40 24h20L32 58z" fill="#1559c0"/><path d="M18 8h28l14 16-28 34L4 24z" fill="none" stroke="#0b3a8a" stroke-width="2.2" stroke-linejoin="round"/><path d="M21 11l1.8 4.6L27.4 17l-4.6 1.8L21 23.4l-1.8-4.6L14.6 17l4.6-1.8z" fill="#fff" opacity=".9"/></symbol>
+</defs></svg>
+
+<h2 id="gz-h">بازی‌های آنلاین</h2>
+
+<div class="g-grid">
+
+<!-- شطرنج سه‌بعدی — انتخاب‌گرِ آنلاین/ربات -->
+<a href="javascript:void(0)" class="g-tile g-chess g-wide" style="--i:0" onclick="openChessPicker()" role="button" aria-label="شروع شطرنج سه‌بعدی">
+ <div class="g-tx"><div class="g-t">شطرنج ۳بعدی</div><div class="g-s">3D Chess</div><span class="g-go">بازی کن</span></div>
+ <img class="g-ico" src="/cdn/chess.webp" alt="">
+</a>
+
+<!-- منچ — انتخاب‌گرِ ۲/۴ نفره و ربات -->
+<a href="javascript:void(0)" class="g-tile g-ludo" style="--i:1" onclick="openLudoPicker()" role="button" aria-label="شروع منچ سه‌بعدی">
+ <div class="g-tx"><div class="g-t">منچ ۳بعدی</div><div class="g-s">Ludo 3D</div><span class="g-go">بازی کن</span></div>
+ <img class="g-ico" src="/cdn/ludo.webp" alt="">
+</a>
+
+<!-- بیلیارد هشت توپ -->
+<a href="javascript:void(0)" class="g-tile g-pool g-tall" style="--i:2" onclick="openBilliardsPicker()" role="button" aria-label="بیلیارد هشت توپ">
+ <div class="g-tx"><div class="g-t">بیلیارد حرفه‌ای</div><div class="g-s">8 Ball Pool</div><span class="g-go">بازی کن</span></div>
+ <img class="g-ico" src="/cdn/billiard.webp" alt="">
+</a>
+
+<!-- دوز -->
+<a href="javascript:void(0)" class="g-tile g-xo" style="--i:3">
+ <div class="g-tx"><div class="g-t">بازی دوز</div><span class="g-go">بازی کن</span></div>
+ <svg class="g-ico" viewBox="0 0 64 64" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#fff" stroke-width="4.5"/><path d="M10 10l12 12M22 10L10 22M43 43l12 12M55 43L43 55" stroke="#c4002f" stroke-width="6.5"/><circle cx="32" cy="32" r="5" stroke="#1a73e8" stroke-width="5"/></svg>
+</a>
+
+<!-- کارتی -->
+<a href="javascript:void(0)" class="g-tile g-cards g-tall" style="--i:4">
+ <div class="g-tx"><div class="g-t">بازی‌های کارتی</div><div class="g-s">Card Games</div><span class="g-go">بازی کن</span></div>
+ <svg class="g-ico" viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-16 32 34)"><rect x="9" y="8" width="30" height="42" rx="4" fill="#e63950"/><rect x="13" y="12" width="22" height="34" rx="2.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6"/></g><g transform="rotate(12 36 36)"><rect x="22" y="10" width="30" height="44" rx="4" fill="#fff"/><use href="#spade" x="28" y="23" width="18" height="20" fill="#1d2033"/><use href="#spade" x="25" y="14" width="6" height="7" fill="#1d2033"/></g></svg>
+</a>
+
+<!-- کلمات -->
+<a href="javascript:void(0)" class="g-tile g-words" style="--i:5">
+ <div class="g-tx"><div class="g-t">کلمات و جدول</div><span class="g-go">بازی کن</span></div>
+ <svg class="g-ico" viewBox="0 0 64 64" text-anchor="middle" font-family="Vazirmatn,Tahoma,sans-serif" font-weight="900" font-size="20" aria-hidden="true"><g transform="rotate(-9 12 38)"><rect x="2" y="27" width="20" height="24" rx="4" fill="#b9762f"/><rect x="2" y="24" width="20" height="24" rx="4" fill="#ffeab8"/><text x="12" y="41" fill="#5b3510">ج</text></g><g><rect x="22" y="18" width="20" height="24" rx="4" fill="#b9762f"/><rect x="22" y="15" width="20" height="24" rx="4" fill="#ffeab8"/><text x="32" y="32" fill="#5b3510">ب</text></g><g transform="rotate(9 52 38)"><rect x="42" y="27" width="20" height="24" rx="4" fill="#b9762f"/><rect x="42" y="24" width="20" height="24" rx="4" fill="#ffeab8"/><text x="52" y="41" fill="#5b3510">ا</text></g></svg>
+</a>
+
+<!-- دوئل نقاشی -->
+<a href="javascript:void(0)" class="g-tile g-draw" style="--i:6" onclick="showGameModeDetail('competitive')" role="button" tabindex="0">
+ <div class="g-tx"><div class="g-t">دوئل نقاشی</div><span class="g-go">بازی کن</span></div>
+ <svg class="g-ico" viewBox="0 0 64 64" aria-hidden="true"><defs><g id="br"><rect x="29" y="2" width="6" height="34" rx="3" style="fill:var(--h)"/><rect x="29" y="2" width="6" height="34" rx="3" fill="url(#gC)"/><rect x="27.5" y="34" width="9" height="10" rx="1.5" fill="#d3dae8"/><rect x="27.5" y="34" width="9" height="10" rx="1.5" fill="url(#gC)"/><path d="M27.5 44h9c1 6-1 11-4.5 16-3.5-5-5.5-10-4.5-16z" style="fill:var(--p)"/><path d="M27.5 44h9c1 6-1 11-4.5 16-3.5-5-5.5-10-4.5-16z" fill="url(#gC)"/></g></defs><use href="#br" transform="rotate(-38 32 32)" style="--h:#ff9f1c;--p:#e63946"/><use href="#br" transform="rotate(38 32 32)" style="--h:#2d9cdb;--p:#ffd23f"/><circle cx="32" cy="57" r="3" fill="#fff"/><circle cx="24" cy="60.5" r="1.8" fill="#ffd23f"/><circle cx="40" cy="60" r="2" fill="#ff6b9a"/></svg>
+</a>
+
+<!-- تخته نرد — به‌زودی -->
+<a href="javascript:void(0)" class="g-tile g-bg g-wide" style="--i:7" onclick="toast('به‌زودی اضافه می‌شود','error')" role="button" aria-label="تخته نرد — به‌زودی">
+ <div class="g-tx"><div class="g-t">تخته نرد</div><div class="g-s">Backgammon</div><span class="g-go">بازی کن</span></div>
+ <img class="g-ico" src="/cdn/backgammon.webp" alt="">
+</a>
+
+</div>
+
+<!-- بازی های بیشتر -->
+<div class="g-more-wrap"><a href="javascript:void(0)" class="g-more"><span>بازی&zwnj;های بیشتر</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+</section>
+  </div>
+
+  <!-- صفحهٔ «میدان نبرد» حذف شد — goto('arena') در client.js به playboard ریدایرکت می‌کند. -->
+
+
+  <!-- ====== CHATS ====== -->
+  <div class="page" id="page-chats" role="tabpanel" aria-labelledby="bbn-tab-chats">
+    <!-- آیتم ۲۶: چهار برگه. برگه‌ی «مدیریت» حذف شد و متن و حساب‌هایش داخل «پرسنل» زیر
+         عنوانِ پشتیبان ارشد نشان داده می‌شود. overflow-x همان چیزی است که
+         .tab-bar[style*="overflow-x"] رویش سوار می‌شود تا برچسب‌ها فشرده نشوند. -->
+    <div class="bb-chat-hub">
+      <button type="button" class="bb-chat-hub-title active" data-chat-tab="chats" onclick="switchChatTab('chats')">گفتگوها</button>
+      <div class="bb-chat-hub-tools">
+        <button type="button" data-chat-tab="search" onclick="switchChatTab('search'); document.getElementById('user-search-input').focus()" aria-label="جستجو"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.3 15.3 5 5"/></svg></button>
+        <button type="button" onclick="openChatRequests()" aria-label="درخواست‌های دوستی" aria-haspopup="dialog" aria-controls="chat-requests-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2M19 7v8m-4-4h8"/></svg><span id="req-badge-wrap" hidden></span></button>
+        <button type="button" data-chat-tab="guide" onclick="switchChatTab('guide')" aria-label="راهنمای بازی"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.9 2.9 0 1 1 5 2c-1.3 1-2.2 1.4-2.2 2.8m0 3h.01"/></svg></button>
+      </div>
+    </div>
+
+    <div class="chat-tab-content" id="chat-tab-chats">
+      <!-- آیتم ۸: دو برگهی زیرمجموعه، درست زیر برگههای اصلی. راست = چت رومها،
+           چپ = پیویهای شخصی. صفحه RTL است و نخستین فرزند راستترین جای نوار را میگیرد،
+           پس «چت رومها» اول نوشته میشود. خودِ برگهها فقط دیده میشوند و جابهجایی محتوا
+           با switchChatSub انجام میشود که انتخاب کاربر را در localStorage هم نگه میدارد.
+           نشانِ قرمزِ شمار نخواندهها روی برگهی «پیوی شخصی» است، چون در تبِ چت رومها
+           کاربر پیامِ خصوصیِ خواندهنشده را نمیبیند و باید بداند چیزی در انتظارش است. -->
+      <div class="chat-subtabs" id="chat-subtabs" aria-label="فیلتر گفتگوها">
+        <button type="button" class="chat-subtab active" data-chat-sub="rooms" aria-pressed="true" onclick="switchChatSub('rooms')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H8l-5 4V4zM7 8h10M7 12h7"/></svg>چت روم‌ها <span class="cst-badge" id="rooms-sub-badge" hidden></span></button>
+        <button type="button" class="chat-subtab" data-chat-sub="pv" aria-pressed="false" onclick="switchChatSub('pv')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>پیوی شخصی <span class="cst-badge" id="pv-sub-badge" style="display:none"></span></button>
+      </div>
+
+      <!-- آیتم ۳۰: نوار استوری‌ها، بالای کانال رسمی. محتوایش از /api/stories می‌آید و تا وقتی
+           استوری فعالی نباشد کل نوار پنهان می‌ماند. -->
+      <div class="stories-strip" id="stories-strip" style="display:none"></div>
+      <div class="friend-stories-rail" id="friend-stories-rail" hidden aria-label="استوری دوستان"></div>
+
+      <div class="chat-sub-pane" id="chat-sub-rooms">
+      <div class="chat-list-row pinned-room channel-card" id="channel-card" data-room-unread="official" onclick="enterOfficialChannel()">
+        <div class="avatar-circle channel-av">
+          <img src="/cdn/logo-icon.png" alt="">
+        </div>
+        <div class="info">
+          <div class="name">کانال رسمی بلک بورد
+            <img class="ch-verified" src="/cdn/verified.png" alt="✓"
+                 onerror="this.outerHTML='&lt;svg class=&quot;ch-verified-svg&quot;&gt;&lt;use href=&quot;#badge-official&quot;&gt;&lt;/use&gt;&lt;/svg&gt;'">
+          </div>
+          <div class="last" id="official-last-msg">اطلاعیه‌ها و آپدیت‌های رسمی</div>
+        </div>
+        <div class="room-card-side">
+          <div class="time-side" id="official-last-time"></div>
+          <span class="channel-tag">کانال</span>
+        </div>
+      </div>
+
+      <div class="chat-list-row pinned-room room-card" id="room-card" data-room-unread="public" onclick="enterRoomCard()">
+        <div class="avatar-circle">
+          <img src="/cdn/logo-icon.png" alt="">
+        </div>
+        <div class="info">
+          <div class="name" id="room-card-name">چت روم عمومی بلک بورد <span class="verify">✓</span></div>
+          <div class="last" id="public-last-msg">پیام جدیدی نیست</div>
+        </div>
+        <div class="room-card-side">
+          <div class="time-side" id="public-last-time">الان</div>
+        </div>
+      </div>
+
+      <!-- چترومهای ساختهشده از پنلِ سازنده؛ فهرست از /api/rooms میآید -->
+       <div id="province-rooms-wrap"></div>
+       <div id="custom-rooms-wrap"></div>
+
+      </div>
+
+      <div class="chat-sub-pane" id="chat-sub-pv">
+      <div id="private-chats-list"></div>
+
+      <div class="section-label">پشتیبانان و مدیران</div>
+      <div id="staff-list"></div>
+      </div>
+    </div>
+
+    <div class="chat-tab-content" id="chat-tab-search" style="display:none;">
+      <input class="search-input" id="user-search-input" type="search" aria-label="جستجو کاربران" maxlength="50" placeholder="نام کاربری، @شناسه یا شمارهٔ همراه…">
+      <div id="search-results"></div>
+    </div>
+
+    <!-- آیتم ۷: برگهٔ «راهنمای بازی»، دقیقاً در جای برگهٔ «پرسنل». فهرست پرسنل پاک نشده و
+     داخل یکی از سوالهای متداول همین برگه زنده نمایش داده میشود (id=staff-dir-list همان
+     id قبلی است، پس loadStaffDirectory و renderStaffDir دست‌نخورده کار میکنند).
+     جعبه‌ها سه‌بعدی و متحرک‌اند: ورود با چرخش روی محور Y (با تأخیر پلکانی)، و بعد از آن
+     شناورِ آرامِ لایهٔ داخلی. دو انیمیشن عمداً روی دو عنصر جدا هستند تا سرِ یک property
+         دعوا نکنند. رنگ‌ها از پالتِ خودِ بازی گرفته شده‌اند (همان گرادیان‌های mode-card). -->
+    <div class="chat-tab-content" id="chat-tab-guide" style="display:none;">
+
+      <div class="guide-hero">
+        <div class="gh-emoji">🎨</div>
+        <div class="gh-txt">
+          <div class="gh-t">بلک بورد چطور بازی میشود؟</div>
+          <div class="gh-d">یک نفر کلمه‌ای را روی تخته سیاه می‌کشد، بقیه همزمان حدس می‌زنند. هر چه زودتر و درست‌تر حدس بزنی امتیاز و سکهٔ بیشتری می‌گیری. همین — بقیه‌اش رنگ و سرعت و کلک است.</div>
+        </div>
+      </div>
+
+      <div class="section-label">بازی از نزدیک</div>
+      <div class="g3d-stage" id="guide-stage">
+
+        <div class="g3d c-slate">
+          <div class="g3d-face">
+            <div class="g3d-ic">🖍️</div>
+            <div class="g3d-t">تخته سیاه</div>
+            <div class="g3d-d">وقتی نوبت تو شد یک کلمه می‌گیری و با انگشت یا قلم‌مویی که خریده‌ای می‌کشی. بقیه همان لحظه در چت حدس می‌نویسند.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+        <div class="g3d c-gold">
+          <div class="g3d-face">
+            <div class="g3d-ic">⚡</div>
+            <div class="g3d-t">حدس و سرعت</div>
+            <div class="g3d-d">حدس درست = XP و سکه. نفر اول بیشترین سهم را می‌برد و نقاش هم از هر حدس درستِ بقیه جایزه می‌گیرد.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+        <div class="g3d c-magenta">
+          <div class="g3d-face">
+            <div class="g3d-ic">🏆</div>
+            <div class="g3d-t">لیگ و XP</div>
+            <div class="g3d-d">با XP لیگت بالا می‌رود: برنزی، نقره‌ای، طلایی، داوینچی، ونگوگ و پیکاسو. جایزهٔ فصل به لیگت نگاه می‌کند.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+        <div class="g3d c-cyan">
+          <div class="g3d-face">
+            <div class="g3d-ic">💎</div>
+            <div class="g3d-t">سکه و جم</div>
+            <div class="g3d-d">بلک کوین با بازی، مأموریت و تبلیغ می‌آید و خرجِ گیفت و کارهای داخل بازی می‌شود. بلک جم فقط برای خرید آیتم فروشگاه و ورود به بازی است. هر ۱۰ سکه = ۱ جم.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+        <div class="g3d c-orange">
+          <div class="g3d-face">
+            <div class="g3d-ic">💬</div>
+            <div class="g3d-t">چت روم و پیوی</div>
+            <div class="g3d-d">چت روم عمومی یا چت روم استان خودت، به‌علاوهٔ پیوی با دوست‌ها. کانال رسمی فقط اطلاعیه است و کسی نمی‌تواند در آن پیام بدهد.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+        <div class="g3d c-green">
+          <div class="g3d-face">
+            <div class="g3d-ic">🛡️</div>
+            <div class="g3d-t">گزارش و امنیت</div>
+            <div class="g3d-d">روی پیام انگشتت را نگه دار تا «گزارش» بیاید؛ روی نامِ کاربر در فهرست گفتگوها نگه دار تا پین، حذف، بلاک و پاک‌کردن تاریخچه بیاید.</div>
+          </div>
+          <span class="g3d-shine"></span>
+        </div>
+
+      </div>
+
+      <div class="section-label">حالتهای بازی</div>
+      <!-- آیتم ۷: همان چهار حالتِ واقعیِ صفحهٔ پلی‌بورد، با همان گرادیان‌ها، همان XP و همان
+           هزینهٔ ورود. زدن روی هرکدام دیالوگِ واقعیِ showGameModeDetail را باز می‌کند تا
+           کاربر جدول جوایز را ببیند — یعنی این جعبه‌ها تزئینی نیستند. -->
+      <div class="gmode-row" id="guide-modes">
+        <div class="gmode m-magenta" onclick="showGameModeDetail('elimination')">
+          <div class="gm-tag">۸ نفره</div>
+          <div class="gm-ic">🏆</div>
+          <div class="gm-t">جام حذفی</div>
+          <div class="gm-d">حذف تدریجی • ۴۰۰ برنده</div>
+          <div class="gm-eco"><span class="gm-xp"><b>XP</b> ۴</span><span class="gm-cost">💎 ۱۰ 🔥</span></div>
+        </div>
+        <div class="gmode m-blue" onclick="showGameModeDetail('scoring')">
+          <div class="gm-tag">۴ نفره</div>
+          <div class="gm-ic">👥</div>
+          <div class="gm-t">نبرد گروهی</div>
+          <div class="gm-d">نقش تیموم • حدس کلمه</div>
+          <div class="gm-eco"><span class="gm-xp"><b>XP</b> ۳</span><span class="gm-cost">💎 ۷ 🪙</span></div>
+        </div>
+        <div class="gmode m-orange" onclick="showGameModeDetail('friendly')">
+          <div class="gm-tag">۶ نفره</div>
+          <div class="gm-ic">🎨</div>
+          <div class="gm-t">میدان نقاشان</div>
+          <div class="gm-d">۳ نفر اول جایزه دارند</div>
+          <div class="gm-eco"><span class="gm-xp"><b>XP</b> ۴</span><span class="gm-cost">💎 ۸ 🪙</span></div>
+        </div>
+        <div class="gmode m-green" onclick="showGameModeDetail('competitive')">
+          <div class="gm-tag">۲ نفره</div>
+          <div class="gm-ic">🥊</div>
+          <div class="gm-t">دوئل</div>
+          <div class="gm-d">نبرد یک به یک</div>
+          <div class="gm-eco"><span class="gm-xp"><b>XP</b> ۲</span><span class="gm-cost">💎 ۴ 🪙</span></div>
+        </div>
+      </div>
+
+      <div class="section-label">نشانهای هویت کنار نام کاربرها</div>
+      <div class="gtick-list">
+
+        <div class="gtick">
+          <span class="gt-ic"><img class="role-badge verified-img" src="/cdn/verified.png" alt="✓" onerror="this.replaceWith(Object.assign(document.createElement(&quot;span&quot;),{className:&quot;verified-fb&quot;,textContent:&quot;✓&quot;}))"></span>
+          <div class="gt-txt">
+            <div class="gt-t">تیک آبی (حساب تأییدشده)</div>
+            <div class="gt-d">یعنی این حساب واقعی و مورد تأیید تیم بلک بورد است. چهار شرط دارد: <b>کاربر فعال</b> باشد، <b>مورد اعتماد تیم بلک بورد</b> باشد، <b>کاربر قدیمی</b> باشد و <b>هیچ تخلفی</b> در کارنامه‌اش نباشد. تیک آبی درخواستی نیست؛ تیم خودش به حساب‌های واجد شرایط می‌دهد.</div>
+          </div>
+        </div>
+
+        <div class="gtick">
+          <span class="gt-ic"><span class="gvip">VIP</span></span>
+          <div class="gt-txt">
+            <div class="gt-t">پرمیوم</div>
+            <div class="gt-d">پرمیوم <b>تیک ندارد</b>؛ فقط با برچسب زرد «VIP» روی عکس پروفایل و با ردیف «⭐ پرمیوم» در پروفایل دیده می‌شود. امتیازها: تا <b>۲۰ پین</b> گفتگو به‌جای ۳، ارسال <b>استیکرهای پرمیوم</b>، و امکان <b>درخواست دوستی ویژه</b>. از فروشگاه، برگهٔ «👑 پرمیوم» خریدنی است و تاریخ انقضا دارد.</div>
+          </div>
+        </div>
+
+        <div class="gtick">
+          <span class="gt-ic"><svg class="role-badge"><use href="#badge-moderator"></use></svg></span>
+          <div class="gt-txt">
+            <div class="gt-t">ناظر</div>
+            <div class="gt-d">روی چت روم‌ها نظارت می‌کند: <b>سکوت</b> (موقت یا دائم)، <b>اخراج</b> از روم و <b>پین کردن</b> پیام. ناظر به پیام‌های خصوصی تو دسترسی ندارد.</div>
+          </div>
+        </div>
+
+        <div class="gtick">
+          <span class="gt-ic"><svg class="role-badge"><use href="#badge-support"></use></svg></span>
+          <div class="gt-txt">
+            <div class="gt-t">پشتیبان</div>
+            <div class="gt-d">به گزارش‌ها و مشکل‌های حساب رسیدگی می‌کند: بازیابی حساب، بررسی تخلف، مسائل سکه و جم و خرید. برای پیام دادن به پشتیبان، از فهرست «پشتیبانان و مدیران» در برگهٔ پیوی شخصی یا از همین فهرست پرسنل روی نامش بزن.</div>
+          </div>
+        </div>
+
+        <div class="gtick">
+          <span class="gt-ic"><svg class="role-badge"><use href="#badge-senior"></use></svg></span>
+          <div class="gt-txt">
+            <div class="gt-t">پشتیبان ارشد</div>
+            <div class="gt-d">همهٔ دسترسی‌های پشتیبان را دارد، به‌علاوهٔ پنل مدیریت و <b>ارسال اطلاعیه در کانال رسمی بلک بورد</b>. تصمیم‌های نهایی دربارهٔ گزارش‌ها با اوست.</div>
+          </div>
+        </div>
+
+        <div class="gtick">
+          <span class="gt-ic"><svg class="role-badge"><use href="#badge-creator"></use></svg></span>
+          <div class="gt-txt">
+            <div class="gt-t">توسعه دهنده بلک بورد</div>
+            <div class="gt-d">بالاترین رتبه. صاحب بازی است و به همه‌چیز دسترسی دارد، از جمله انتشار در کانال رسمی.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="section-label">سوالهای متداول</div>
+      <div class="gfaq-list">
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>مزاحمت برام ایجاد کرد، چیکار کنم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            سه راه داری، به ترتیب شدت:<br>
+            <b>۱. بلاک کردن</b> — در فهرست گفتگوها انگشتت را روی نام آن شخص نگه دار و «بلاک کردن» را بزن. پیام‌ها و دوستی دوطرفه قطع می‌شود و دیگر نمی‌بیندش. هر وقت خواستی از همان منو «رفع بلاک».<br>
+            <b>۲. گزارش کردن</b> — روی همان پیامی که مزاحمت بوده انگشتت را نگه دار و «گزارش» را بزن، دلیل را انتخاب کن و اگر خواستی توضیح بنویس. گزارش مستقیم به دست پرسنل می‌رسد.<br>
+            <b>۳. پاک‌کردن تاریخچه</b> — از همان منوی نگه‌داشتن انگشت، «پاک کردن تاریخچه» کل گفتگو را از گوشی تو پاک می‌کند.<br>
+            ناظرها هم می‌توانند شخص متخلف را <b>سکوت</b> یا از روم <b>اخراج</b> کنند و در موارد جدی حساب را ببندند. هیچ‌کس بدون دلیل ساکت نمی‌شود؛ اگر فکر می‌کنی اشتباه شده به پشتیبان پیام بده.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>چگونه میتونم بازی گروهی یا رقابتی شروع کنم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            از نوار پایین، دکمهٔ وسط یعنی <b>پلی‌بورد</b> را بزن. چهار کارت حالت آنجا هست؛ روی هرکارت که بزنی پنجرهٔ توضیح و <b>جدول جوایز</b> همان حالت باز می‌شود و از همان‌جا شروع می‌کنی:<br>
+            🥊 <b>دوئل</b> — رقابتیِ ۲ نفره، یک‌به‌یک. هر دو هم نقاش می‌شوند هم حدس‌زن؛ بعد از ۶ دور هرکس امتیازش بیشتر است برنده است. ورودی ۴ 💎.<br>
+            👥 <b>نبرد گروهی</b> — تیمیِ ۴ نفره؛ ۴ نفر به‌صورت رندوم نقاش می‌شوند و هر حدس درست امتیاز می‌دهد. ورودی ۷ 💎.<br>
+            🎨 <b>میدان نقاشان</b> — ۶ نفره، ۶ نقاش رندوم انتخاب می‌شوند و ۳ نفر اول جایزه می‌گیرند. ورودی ۸ 💎.<br>
+            🏆 <b>جام حذفی</b> — ۸ نفرهٔ حذفی؛ ۴ نفر اول جایزه می‌گیرند و ۴ نفر آخر حذف می‌شوند. ورودی ۱۰ 💎.<br>
+            ورود به هر حالت با <b>بلک جم</b> است. اگر جمت کم بود، در بخش «💎 دریافت رایگان بلک جم» با انجام مأموریت جم بگیر، یا سکه‌هایت را تبدیل کن. برای بازی با دوست‌هایت، اول آن‌ها را اضافه کن و بعد همان حالت را انتخاب کن — بقیهٔ نفرات خودکار پر می‌شوند.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>چگونه یک شخص را گزارش کنم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            روی <b>همان پیام</b> انگشتت را نگه دار تا منوی پیام باز شود و «گزارش» را بزن. یک پنجره باز می‌شود که در آن <b>دلیل</b> را از فهرست انتخاب می‌کنی و اگر لازم بود در کادر توضیح، جزئیات بیشتر می‌نویسی، بعد ثبت می‌کنی.<br>
+            گزارشِ پیامِ خودت دیده نمی‌شود و در کانال رسمی هم دکمهٔ گزارش نیست — چون پیام‌های کانال فقط اطلاعیهٔ رسمی‌اند.<br>
+            می‌توانی از <b>پروفایل</b> شخص هم گزارش بدهی. گزارش مستقیم به دست ناظرها و پشتیبان‌ها می‌رسد و نتیجه‌اش را در اعلان‌ها می‌بینی. گزارشِ الکی یا تکراری خودش تخلف حساب می‌شود.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>چگونه نام کاربری ام را تغییر دهم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            برو به <b>پروفایل</b> خودت و گزینهٔ «تغییر نام کاربری» را بزن، نام تازه را بنویس و ثبت کن.<br>
+            <b>دفعهٔ اول رایگان است.</b> بعد از آن هر تغییر <b>۱۵ سکه</b> هزینه دارد — چون نام کاربری هویت تو در بازی است و دیگران با آن پیدایت می‌کنند.<br>
+            نام تازه نباید تکراری باشد، نباید توهین یا تبلیغ باشد و فقط حرف و عدد و کاراکترهای مجاز می‌پذیرد. بعد از تغییر، نام تازه همان لحظه در همه‌جا — چت روم، پیوی، لیگ و لیدربورد — جای نام قبلی می‌نشیند.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>فرق بلک کوین و بلک جم چیست؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            🪙 <b>بلک کوین</b> — پولِ رایجِ داخل بازی. با بازی کردن، برنده شدن، مأموریت‌ها، پاداش روزانه و تماشای تبلیغ به دست می‌آید. خرجش: <b>هدیه (گیفت) دادن</b> به دیگران، کارهای داخل بازی مثل <b>حدسِ راهنما‌دار، حذف گزینه، تغییر موضوع، وقت اضافه</b>، و خدماتی مثل <b>تغییر نام کاربری</b> و <b>مخفی‌کردن آخرین بازدید</b>.<br>
+            💎 <b>بلک جم</b> — ارزِ ویژه. فقط دو خرج دارد: <b>خرید آیتم‌های فروشگاه</b> (قلم‌مو، بستهٔ پیام، بستهٔ استیکر) و <b>ورود به بازی‌ها</b>. جم را نمی‌شود مستقیم خرید؛ یا با مأموریت‌های «💎 دریافت رایگان بلک جم» درمی‌آید، یا از سکه تبدیل می‌شود، یا با <b>کد دعوت</b> هدیه می‌گیرید.<br>
+            <b>تبدیل:</b> در بخش جم، «تبدیل بلک کوین به بلک جم» را بزن. نرخ <b>هر ۱۰ 🪙 کوین = ۱ 💎 جم</b> است و حداقلِ هر تبدیل <b>۱۰۰ کوین</b>. دکمهٔ «حداکثر» خودش بیشترین مقدار مجاز را می‌گذارد.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>کد دعوت چیست و چطور جایزه میگیرم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            هر حساب یک <b>کد دعوت</b> اختصاصی دارد؛ آن را از پروفایل یا بخش دعوت بردار و به دوستت بده. دوستت موقع <b>ثبت‌نام</b> کد را وارد می‌کند.<br>
+            بعد از اینکه شماره‌اش تأیید شد، جایزه <b>کاملاً خودکار</b> واریز می‌شود و <b>نیازی به مراجعه به پشتیبانی نیست</b>: <b>۵۰ 💎 بلک جم</b> به خودِ کاربر تازه و <b>۲۵ 💎 بلک جم</b> به کسی که دعوت کرده. هر دو هم یک اعلان و یک پیام دریافت می‌کنند.<br>
+            جایزه برای هر ثبت‌نام <b>یک بار</b> است و فقط وقتی واریز می‌شود که کد واقعاً روی یک حساب تازه و تأییدشده نشسته باشد.
+          </div></div>
+        </div>
+
+        <div class="gfaq open">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>پرسنل بلک بورد چه کسانی هستند؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            <div class="staff-dir-note">
+              فهرست رسمی پرسنل به ترتیب رتبه. هر حسابی که در این فهرست نباشد پرسنل نیست.
+            </div>
+            <!-- همان id قبلیِ برگهٔ پرسنل. loadStaffDirectory() آن را پر می‌کند و
+                 renderStaffDir() ردیف‌ها را با نشان و رتبه می‌سازد؛ زدن روی هر ردیف
+                 پروفایل آن حساب را باز می‌کند. -->
+            <div id="staff-dir-list" class="channel-staff"></div>
+            <div class="gfaq-foot">روی نام هرکدام بزنی پروفایلش باز می‌شود؛ از همان‌جا می‌توانی پیام خصوصی بدهی یا گزارش کنی. اگر کسی ادعای پرسنل بودن کرد و در این فهرست نبود، گزارشش کن.</div>
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>کانال رسمی بلک بورد چیست؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            کانالی <b>فقط خواندنی</b> در بالای فهرست گفتگوها، با برچسب «کانال». در آن اطلاعیه‌ها، آپدیت‌ها و خبرهای رسمی منتشر می‌شود و <b>هیچ کاربری نمی‌تواند در آن پیام بدهد</b>.<br>
+            فقط <b>پشتیبان ارشد</b> و <b>توسعه‌دهندهٔ بلک بورد</b> حق انتشار دارند. می‌توانی به پیام‌هایش واکنش بگذاری، ولی در کانال — برخلاف چت روم — <b>نام کسانی که واکنش گذاشته‌اند نمایش داده نمی‌شود</b>.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>چت روم استان خودم را چطور پیدا کنم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            در برگهٔ <b>گفتگوها</b>، زیر برگهٔ «چت رومها» یک کارت روم هست. سمت چپ همان کارت دکمه‌ای است که بین <b>چت روم عمومی بلک بورد</b> و <b>چت روم استانِ تو</b> جابه‌جا می‌کند؛ همان را بزن تا نام روم عوض شود.<br>
+            انتخابت <b>یادت می‌ماند</b> و دفعهٔ بعد هم با همان روم باز می‌شود. اگر استان حساب را درست ثبت کرده باشی، روم استانی خودبه‌خود ساخته می‌شود و لازم نیست کسی آن را فعال کند.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>چطور گفتگو را پین کنم یا تاریخچه را پاک کنم؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            در برگهٔ «پیوی شخصی» انگشتت را روی ردیف هر کاربر <b>نگه دار</b>. یک منو باز می‌شود با چهار کار: <b>پین</b>، <b>حذف</b>، <b>بلاک</b> و <b>پاک‌کردن تاریخچه</b>.<br>
+            گفتگوهای پین‌شده همیشه <b>بالای فهرست</b> می‌مانند، حتی اگر پیام تازه‌تری از کسی دیگر برسد. کاربر عادی تا <b>۳ پین</b> و کاربر پرمیوم تا <b>۲۰ پین</b> دارد.<br>
+            «حذف» فقط گفتگو را از فهرست تو برمی‌دارد؛ «پاک‌کردن تاریخچه» خودِ پیام‌ها را پاک می‌کند. هیچ‌کدام پیام را از گوشی طرف مقابل پاک نمی‌کند.
+          </div></div>
+        </div>
+
+        <div class="gfaq">
+          <div class="gfaq-q" onclick="toggleGuideFaq(this)">
+            <span>استوریها از کجا میآیند؟</span>
+            <svg class="gfaq-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+          </div>
+          <div class="gfaq-a"><div class="gfaq-a-in">
+            نوارِ بالای فهرست گفتگوها <b>استوری‌های رسمی بلک بورد</b> است — اطلاعیه‌های تصویری که تیم منتشر می‌کند، نه استوریِ کاربرها. روی هرکدام بزنی تمام‌صفحه باز می‌شود و با زدن سمت راست و چپ بینشان جابه‌جا می‌شوی.<br>
+            حلقهٔ رنگی دور استوری یعنی هنوز ندیده‌ایش؛ بعد از دیدن، خاموش می‌شود.
+          </div></div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ====== LEADERBOARD ====== -->
+  <div class="page" id="page-leaderboard" role="tabpanel" aria-labelledby="bbn-tab-leaderboard">
+    <h2 class="page-title">لیدر‌بورد</h2>
+    <!-- آیتم ۲۰: این نوار اسکرول افقی داشت و برگه‌ی فعال بیرون کادر می‌افتاد.
+         حالا چهار برگه با عرض مساوی در یک ردیف جا می‌شوند (کلاس lb-tabs در style.css). -->
+
+    <div class="tab-bar lb-tabs" role="group" aria-label="بازهٔ رتبه‌بندی">
+      <button type="button" class="tab-item active" data-lb-tab="active" aria-pressed="true" onclick="switchLbTab('active')">فعال‌ترین</button>
+      <button type="button" class="tab-item" data-lb-tab="league" aria-pressed="false" onclick="switchLbTab('league')">بیشترین لیگ</button>
+      <button type="button" class="tab-item" data-lb-tab="season" aria-pressed="false" onclick="switchLbTab('season')">این فصل</button>
+      <button type="button" class="tab-item" data-lb-tab="rich" aria-pressed="false" onclick="switchLbTab('rich')">سرمایه‌دار</button>
+    </div>
+    <div class="lb-podium" id="lb-podium" aria-label="سکوی نفرات برتر"></div>
+    <div id="lb-list" aria-live="polite">در حال بارگذاری…</div>
+  </div>
+
+  <!-- ====== SHOP ====== -->
+  <div class="page bb-shop-classic" id="page-shop" role="tabpanel" aria-labelledby="bbn-tab-shop">
+    <h2 class="page-title">فروشگاه</h2>
+    <div class="shop-tabs">
+      <button type="button" class="shop-tab active" data-shop-tab="coin" aria-pressed="true">💰 سکه</button>
+      <button type="button" class="shop-tab" data-shop-tab="gem" aria-pressed="false">💎 بلک جم</button>
+      <button type="button" class="shop-tab" data-shop-tab="premium" aria-pressed="false">👑 پرمیوم</button>
+      <button type="button" class="shop-tab" data-shop-tab="sticker" aria-pressed="false">😊 استیکر</button>
+      <button type="button" class="shop-tab" data-shop-tab="chalk" aria-pressed="false">🎨 گچ</button>
+      <button type="button" class="shop-tab" data-shop-tab="background" aria-pressed="false">🖼 تخته</button>
+      <button type="button" class="shop-tab" data-shop-tab="theme" aria-pressed="false">🌌 پس‌زمینه</button>
+      <button type="button" class="shop-tab" data-shop-tab="cover" aria-pressed="false">🏞 کاور</button>
+      <button type="button" class="shop-tab" data-shop-tab="halo" aria-pressed="false">✨ هاله</button>
+      <button type="button" class="shop-tab" data-shop-tab="gift" aria-pressed="false">🎁 گیفت NFT</button>
+      <button type="button" class="shop-tab" data-shop-tab="message" aria-pressed="false">💬 پیام‌ها</button>
+      <button type="button" class="shop-tab" data-shop-tab="other" aria-pressed="false">🎁 سایر</button>
+    </div>
+    <div class="shop-grid" id="shop-grid"></div>
+  </div>
+
+  <!-- ====== SETTINGS ====== -->
+  <!-- Item 1: the settings page and the profile dialog share the pf-* hero language, so the
+       two screens read as one design. Panes: achievements / gifts / settings. -->
+  <div class="page pf-page" id="page-settings" role="tabpanel" aria-labelledby="bbn-tab-settings">
+    <div class="pf-top">
+      <button class="pf-top-btn wide" onclick="openSettingsDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-edit"/></svg>
+        ویرایش پروفایل
+      </button>
+      <div class="pf-top-actions">
+        <button class="pf-top-btn" onclick="openMyProfileMore()" aria-label="بیشتر">⋯</button>
+      </div>
+    </div>
+    <div class="pf-hero">
+      <div class="dp-cover" id="st-cover"></div>
+      <div class="pf-hero-body">
+        <div class="pf-crown-row">
+          <button type="button" class="pf-wallet coin shop-link" onclick="goto('shop')">
+            <img class="pfw-ic" src="/cdn/coin.png" alt="" data-fallback="🪙">
+            <span class="pfw-val" id="set-coins-val">۰</span>
+            <span class="pfw-lbl">بلک کوین</span>
+          </button>
+          <div class="pf-avatar-slot">
+            <div class="avatar-big" id="st-avatar-frame" onclick="showMyProfile()">
+              <img id="settings-avatar-img" src="" alt="" style="display:none;">
+              <span id="settings-avatar-initial">U</span>
+            </div>
+            <button class="pf-cam" onclick="event.stopPropagation(); document.getElementById('avatar-upload').click()" aria-label="تغییر عکس">
+              <svg viewBox="0 0 24 24" fill="#fff"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 3L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 15a6 6 0 1 1 0-12 6 6 0 0 1 0 12z"/></svg>
+            </button>
+            <input type="file" id="avatar-upload" accept="image/jpeg,image/png,image/webp,image/gif,image/*" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;" onchange="uploadAvatar(this)">
+            <!-- آیتم ۱۳: کاور اختصاصی کاربر پرمیوم؛ از منوی «⋯» بالای پروفایل باز می‌شود -->
+            <input type="file" id="cover-upload" accept="image/jpeg,image/png,image/webp,image/gif,image/*" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;" onchange="uploadMyCover(this)">
+            <div class="pf-vip" id="st-vip" style="display:none;">VIP</div>
+            <div class="pf-orbit" id="st-orbit"></div>
+          </div>
+          <button type="button" class="pf-wallet gem shop-link" onclick="goto('shop')">
+            <img class="pfw-ic" src="/cdn/gem.png" alt="" data-fallback="💎">
+            <span class="pfw-val" id="st-gems">۰</span>
+            <span class="pfw-lbl">بلک جم</span>
+          </button>
+        </div>
+        <!-- آیتم ۲۲: نشان جلوی نام می‌آید (در RTL یعنی سمت راستِ نام) -->
+        <div class="pf-name"><span id="settings-badge"></span> <span id="settings-uname">User</span></div>
+        <div class="pf-handle" id="st-handle"></div>
+        <div class="pf-tags" id="st-tags"></div>
+        <div class="pf-role" id="settings-role-line">کاربر عادی</div>
+        <div class="gamer-level-bar pf-xp">
+          <div class="glb-fill" id="gamer-xp-fill" style="width:30%"></div>
+          <span class="glb-text">سطح <b id="set-level-val">۱</b></span>
+        </div>
+        <div class="pf-bio" id="st-bio">بدون بیوگرافی</div>
+      </div>
+    </div>
+    <div class="pf-stats">
+      <div class="pf-stat"><div class="v" id="st-points">۰</div><div class="k">امتیاز</div></div>
+      <div class="pf-stat"><div class="v" id="set-plays">۰</div><div class="k">نقاشی</div></div>
+      <div class="pf-stat"><div class="v" id="st-friends">۰</div><div class="k">دوستان</div></div>
+      <div class="pf-stat"><div class="v sm" id="set-league-val">برنزی</div><div class="k">لیگ</div></div>
+    </div>
+    <div class="pf-seg">
+      <button type="button" class="pf-seg-btn active" data-set-tab="ach" onclick="switchSettingsTab('ach')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-trophy"/></svg>
+        <span>دستاوردها</span>
+      </button>
+      <button type="button" class="pf-seg-btn" data-set-tab="gifts" onclick="switchSettingsTab('gifts')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-gift"/></svg>
+        <span>هدیه‌ها</span><span class="pf-seg-badge" id="st-gifts-badge" style="display:none;"></span>
+      </button>
+      <button type="button" class="pf-seg-btn" data-set-tab="prefs" onclick="switchSettingsTab('prefs')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-settings"/></svg>
+        <span>تنظیمات</span>
+      </button>
+    </div>
+
+    <div class="pf-pane" id="set-tab-ach">
+      <div class="st-medals" id="st-medals"></div>
+      <div class="st-grid">
+        <div class="st-card"><div class="v" id="set-wins">۰</div><div class="k">برد</div></div>
+        <div class="st-card"><div class="v" id="set-losses">۰</div><div class="k">باخت</div></div>
+        <div class="st-card"><div class="v" id="set-guesses-val">۰</div><div class="k">حدس درست</div></div>
+        <div class="st-card"><div class="v" id="set-plays-val">۰</div><div class="k">کل بازی‌ها</div></div>
+        <div class="st-card"><div class="v" id="st-winrate">۰٪</div><div class="k">نرخ برد</div></div>
+        <div class="st-card"><div class="v sm" id="set-room-val">-</div><div class="k">استان</div></div>
+      </div>
+    </div>
+
+    <div class="pf-pane" id="set-tab-gifts" style="display:none;">
+      <div class="dp-gifts" id="st-gifts">
+        <div class="dp-gifts-head">
+          <span>هدیه‌های من</span>
+          <span class="dp-gifts-count" id="st-gifts-count">۰</span>
+        </div>
+        <div class="dp-gifts-grid" id="st-gifts-strip"></div>
+      </div>
+      <div class="pf-empty" id="st-gifts-empty" style="display:none;">هنوز هدیه‌ای نداری</div>
+      <div class="pf-cta">
+        <button class="dialog-btn purple" onclick="openGiftSend('')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-gift"/></svg>
+          ارسال هدیه به یک دوست
+        </button>
+      </div>
+    </div>
+
+    <div class="pf-pane" id="set-tab-prefs" style="display:none;">
+    <div class="day-toggle-row">
+      <div class="toggle" id="toggle-day" onclick="toggleDayMode()"><div class="knob"></div></div>
+      <span>☀ حالت روز</span>
+    </div>
+
+    <!-- ====== INVITE FRIENDS (item 21) ====== -->
+    <!-- Filled by renderInviteCard() from /api/invite/me the first time this pane is opened, not at
+         boot: the code is created on demand server-side, and creating one for every account that
+         merely looks at its settings defeats the point of that. -->
+    <div class="settings-section invite-section" id="invite-section">
+      <div class="section-header">دعوت از دوستان</div>
+      <div class="invite-body" id="invite-body">
+        <div class="invite-loading">در حال بارگذاری…</div>
+      </div>
+    </div>
+
+    <!-- ====== GAME SETTINGS (item 11) ====== -->
+    <!-- Device-side preferences: they change how the app behaves on this phone, so they are
+         stored locally like the day-mode switch rather than on the account. -->
+    <div class="settings-section" id="game-settings-section">
+      <div class="section-header">تنظیمات بازی</div>
+      <div class="gset-row" onclick="toggleGamePref('vibe')">
+        <div class="gset-txt">
+          <div class="gset-title">لرزش گوشی</div>
+          <div class="gset-sub">شروع دست، حدس درست و دریافت هدیه</div>
+        </div>
+        <div class="toggle" data-gpref="vibe"><div class="knob"></div></div>
+      </div>
+      <div class="gset-row" onclick="toggleGamePref('toasts')">
+        <div class="gset-txt">
+          <div class="gset-title">اعلان‌های شناور</div>
+          <div class="gset-sub">پیام‌های کوتاه بالای صفحه (خطاها همیشه نمایش داده می‌شوند)</div>
+        </div>
+        <div class="toggle" data-gpref="toasts"><div class="knob"></div></div>
+      </div>
+      <div class="gset-row" onclick="toggleGamePref('autoscroll')">
+        <div class="gset-txt">
+          <div class="gset-title">اسکرول خودکار چت</div>
+          <div class="gset-sub">با هر پیام تازه به پایین برود</div>
+        </div>
+        <div class="toggle" data-gpref="autoscroll"><div class="knob"></div></div>
+      </div>
+      <div class="gset-row" onclick="toggleGamePref('lite')">
+        <div class="gset-txt">
+          <div class="gset-title">حالت کم‌مصرف</div>
+          <div class="gset-sub">انیمیشن‌ها را خاموش می‌کند؛ برای گوشی‌های ضعیف‌تر</div>
+        </div>
+        <div class="toggle" data-gpref="lite"><div class="knob"></div></div>
+      </div>
+      <!-- آیتم ۳ (دستهٔ پانزدهم): «متحرک بودن گیفت ها که به صورت پیشفرض خاموش باشه ولی اگه کاربر فعال
+           کرد گیفت هایی که توی پروفایل های کاربران وقتی کلیک میکنی به صورت متحرک نمایش داده بشن». زیرِ
+           حالتِ کم‌مصرف نشست چون هم‌خانوادهٔ ترجیحاتِ انیمیشن است؛ پیش‌فرض خاموش. -->
+      <div class="gset-row" onclick="toggleGamePref('giftanim')">
+        <div class="gset-txt">
+          <div class="gset-title">متحرک بودن گیفت‌ها</div>
+          <div class="gset-sub">با کلیک روی گیفت‌های پروفایل، به‌صورت متحرک نمایش داده شوند</div>
+        </div>
+        <div class="toggle" data-gpref="giftanim"><div class="knob"></div></div>
+      </div>
+      <!-- آیتم ۴ (دستهٔ پانزدهم): «یه گزینه دیگه هم اضافه کن که پیام ها با اینتر فرستاده بشن یا هم
+           بجاش فاصله اینتر باشه». روشن = اینتر می‌فرستد؛ خاموش = اینتر خطِ تازه. پیش‌فرض روشن. -->
+      <div class="gset-row" onclick="toggleGamePref('entersend')">
+        <div class="gset-txt">
+          <div class="gset-title">ارسال با اینتر</div>
+          <div class="gset-sub">اینتر پیام را می‌فرستد؛ خاموش کنید تا اینتر خطِ تازه بسازد</div>
+        </div>
+        <div class="toggle" data-gpref="entersend"><div class="knob"></div></div>
+      </div>
+      <button type="button" class="gset-row" id="prefer-name-verification" aria-pressed="false" onclick="toggleNameBadgePreference(this)">
+        <span class="gset-txt"><span class="gset-title">اولویت با تیک آبی</span><span class="gset-sub">وقتی تیک آبی و گیفت کنار نام دارید، تیک آبی نمایش داده شود</span></span>
+        <span class="toggle" aria-hidden="true"><span class="knob"></span></span>
+      </button>
+      <!-- قطعِ همهٔ اعلان‌های اپِ اندروید؛ روشن = سکوت کامل. پیش‌فرض خاموش. -->
+      <div class="gset-row" onclick="toggleGamePref('notifmute')">
+        <div class="gset-txt">
+          <div class="gset-title">قطع همهٔ اعلان‌ها</div>
+          <div class="gset-sub">روشن کنید تا هیچ اعلانی (پیوی/چت‌روم/کانال) نیاید؛ خاموش = اعلان‌ها فعال‌اند</div>
+        </div>
+        <div class="toggle" data-gpref="notifmute"><div class="knob"></div></div>
+      </div>
+      <!-- آیتم (دستهٔ جدید): «سوییچی تو تنظیماتِ کاربر که اگه فعال بود آهنگ پخش بشه … وقتی دکمهٔ
+           پنل فعال شد این سوییچ هم خودکار فعال شود». سوییچِ کاربر است؛ روشن‌بودنش با فعال‌بودنِ
+           «پخش خودکار آهنگ» در پنلِ سازنده هم‌گام می‌شود، ولی کاربر می‌تواند برای خودش خاموشش کند. -->
+      <div class="gset-row" onclick="toggleGamePref('music')">
+        <div class="gset-txt">
+          <div class="gset-title">پخش آهنگ چت‌روم</div>
+          <div class="gset-sub">آهنگِ زیرِ چت‌روم عمومی برای شما پخش شود؛ خاموش کنید تا سکوت شود</div>
+        </div>
+        <div class="toggle" data-gpref="music"><div class="knob"></div></div>
+      </div>
+      <div class="gset-foot">
+        <button class="btn-mini glass" onclick="clearAppCache()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>
+          پاک‌سازی حافظه موقت و بارگذاری مجدد
+        </button>
+      </div>
+    </div>
+
+    <!-- دستهٔ جدید: انتخابِ تمِ سایت (تم‌های رنگیِ شادِ گلس‌مورفیسم). هر کارت فقط theme را
+         به همان رنگِ شیشه‌ای می‌سازد — تختهٔ نقاشی جدا در 🖼 تبِ تخته است و دست‌نخورده می‌ماند. -->
+    <div class="settings-section" id="bgpack-section">
+      <div class="section-header">تمِ برنامه</div>
+      <div class="gset-sub" style="margin:-4px 0 10px;">انتخاب کن؛ تمِ رنگیِ شادِ اپ با همان رنگِ شیشه‌ای عوض می‌شود</div>
+      <div class="bgpack-grid" id="bgpack-grid"></div>
+      <div class="gset-foot" style="margin-top:8px;">
+        <button class="btn-mini glass" onclick="goto('shop'); window._shopOpenTab='theme';">رفتن به فروشگاه تم‌ها</button>
+      </div>
+    </div>
+
+    <div class="settings-section" id="staff-section" style="display:none;">
+      <div class="section-header">اطلاعات پشتیبانی</div>
+      <div class="acc-row">
+        <span class="acc-value" id="staff-code-display">-</span>
+        <span class="acc-label">کد پرسنلی</span>
+        <div class="acc-icon" style="--ic1:#dc2626; --ic2:#7f1d1d;"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z"/></svg></div>
+      </div>
+      <div style="padding:10px;">
+        <button class="btn-mini danger" onclick="enterAdminPanel()">ورود به پنل مدیریت</button>
+      </div>
+    </div>
+
+    <button class="btn-mini glass" onclick="openSessionsDialog()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.7L13 2.6a2 2 0 0 0-2 0L4 6.3A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4.1a2 2 0 0 0 2 0l7-4.1a2 2 0 0 0 1-1.7z"/></svg>
+      نشست‌های فعال
+    </button>
+    <button class="btn-mini danger" id="logout-btn">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 17v-3H9v-4h7V7l5 5zM14 2a2 2 0 0 1 2 2v2h-2V4H5v16h9v-2h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/></svg>
+      خروج از حساب
+    </button>
+    </div>
+  </div>
+
+  <!-- ====== SETTINGS DIALOG (avatar, bio, username, password, province) ====== -->
+  <div class="dialog-overlay center" id="settings-dialog">
+    <div class="dialog-sheet" style="max-width:440px;">
+      <button class="dialog-close-btn" onclick="closeSettingsDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+      <div class="dialog-header">
+        <div class="dialog-header-icon">
+          <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-settings"/></svg>
+        </div>
+      <div class="dialog-header-title">تنظیمات حساب</div>
+      </div>
+
+      <!-- آیتم ۱۶: ردیف‌های تنظیمات دوتا-دوتا کنار هم چیده می‌شوند (شبکه دوستونه در style.css) تا طول دیالوگ نصف شود -->
+      <div class="settings-rows">
+        <div class="settings-dlg-row" onclick="document.getElementById('avatar-upload').click()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #f59e0b, #d97706);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">تغییر آواتار</div>
+            <div class="sdr-sub">انتخاب عکس جدید</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <div class="settings-dlg-row" onclick="closeSettingsDialog(); openChangeUsername()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #3b82f6, #1e40af);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><use href="#i-user"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">تغییر نام کاربری</div>
+            <div class="sdr-sub" id="sdr-username-current">-</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <div class="settings-dlg-row" onclick="closeSettingsDialog(); openEditBioDialog()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #10b981, #047857);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><use href="#i-edit"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">تغییر بیوگرافی</div>
+            <div class="sdr-sub" id="sdr-bio-current">-</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <div class="settings-dlg-row" onclick="closeSettingsDialog(); openChangePasswordDialog()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #ef4444, #b91c1c);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">تغییر رمز عبور</div>
+            <div class="sdr-sub">تعیین رمز جدید</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <div class="settings-dlg-row" onclick="closeSettingsDialog(); openProvinceDialog()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #0891b2, #155e75);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">تغییر استان</div>
+            <div class="sdr-sub" id="sdr-province-current">تهران</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <!-- Gender row -->
+        <div class="settings-dlg-row" onclick="closeSettingsDialog(); openEditProfile()">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #ec4899, #9d174d);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M12 2a5 5 0 1 0 0 10A5 5 0 0 0 12 2zM9 17a7 7 0 0 0-7 7h20a7 7 0 0 0-7-7H9z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">جنسیت</div>
+            <div class="sdr-sub" id="sdr-gender-current">نامشخص</div>
+          </div>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="color:var(--text-mute); transform:scaleX(-1);"><use href="#i-back"/></svg>
+        </div>
+        <!-- Friend capacity row -->
+        <div class="settings-dlg-row" style="cursor:default;">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #f59e0b, #b45309);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M16 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-1.9 1-2.6A14 14 0 0 0 8 13zm8 2c3.3 0 8 1.5 8 4v3H18v-3a5.3 5.3 0 0 0-.9-3c.3 0 .6 0 .9 0z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">ظرفیت دوستان</div>
+            <div class="sdr-sub" id="sdr-friends-count">۰ / ۵۰</div>
+          </div>
+        </div>
+        <!-- Show user info -->
+        <div class="settings-dlg-row" style="cursor:default;">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #a855f7, #7e22ce);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M17 2H7a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3zm-5 19a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">شماره موبایل</div>
+            <div class="sdr-sub" id="sdr-phone-current">-</div>
+          </div>
+        </div>
+        <!-- Hide last seen (costs 1,250 coins to enable) -->
+        <div class="settings-dlg-row sdr-wide" style="cursor:default;">
+          <div class="sdr-icon" style="background:linear-gradient(145deg, #64748b, #334155);">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M12 5c-7 0-10 7-10 7s3 7 10 7 10-7 10-7-3-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>
+          </div>
+          <div class="sdr-text">
+            <div class="sdr-label">مخفی کردن آخرین بازدید</div>
+            <div class="sdr-sub" id="sdr-lastseen-sub">فعال‌سازی: ۱٬۲۵۰ سکه</div>
+          </div>
+          <div class="toggle" id="toggle-lastseen" onclick="toggleLastSeenHidden()"><div class="knob"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bio dialog -->
+  <div class="dialog-overlay center" id="bio-dialog">
+    <div class="dialog-sheet" style="max-width:400px;">
+      <button class="dialog-close-btn" onclick="closeBioDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+      <div class="dialog-header">
+        <div class="dialog-header-icon green">
+          <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-edit"/></svg>
+        </div>
+        <div class="dialog-header-title">تغییر بیوگرافی</div>
+      </div>
+      <textarea class="glass-input" id="new-bio" placeholder="بیوگرافی خود را وارد کنید..." maxlength="200" rows="4" style="resize:none; width:100%;"></textarea>
+      <div class="profile-dlg-actions two" style="margin-top:14px;">
+        <button class="dialog-btn glass" onclick="closeBioDialog()">انصراف</button>
+        <button class="dialog-btn primary" onclick="submitChangeBio()">ذخیره</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password dialog -->
+  <div class="dialog-overlay center" id="password-dialog">
+    <div class="dialog-sheet" style="max-width:400px;">
+      <button class="dialog-close-btn" onclick="closePasswordDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+      <div class="dialog-header">
+        <div class="dialog-header-icon red">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z"/></svg>
+        </div>
+        <div class="dialog-header-title">تغییر رمز عبور</div>
+      </div>
+      <!-- Item 39: the session is already authenticated, so what the user is asked to confirm is
+           their own phone number rather than the password they are trying to replace. -->
+      <input class="glass-input" id="pw-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="شماره موبایل حساب (۰۹...)" maxlength="11" style="margin-bottom:8px; width:100%;">
+      <input class="glass-input" id="new-password" type="password" placeholder="رمز جدید (حداقل ۶ کاراکتر)" maxlength="50" style="width:100%;">
+      <div class="profile-dlg-actions two" style="margin-top:14px;">
+        <button class="dialog-btn glass" onclick="closePasswordDialog()">انصراف</button>
+        <button class="dialog-btn red" onclick="submitChangePassword()">تغییر</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Province dialog -->
+  <div class="dialog-overlay center" id="province-dialog">
+    <div class="dialog-sheet" style="max-width:420px;">
+      <button class="dialog-close-btn" onclick="closeProvinceDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+      <div class="dialog-header">
+        <div class="dialog-header-icon blue">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+        </div>
+        <div class="dialog-header-title">انتخاب استان</div>
+      </div>
+      <select class="glass-input" id="province-select" style="width:100%;"></select>
+      <div class="profile-dlg-actions two" style="margin-top:14px;">
+        <button class="dialog-btn glass" onclick="closeProvinceDialog()">انصراف</button>
+        <button class="dialog-btn primary" onclick="submitChangeProvince()">ذخیره</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== ACTIVE SESSIONS DIALOG ====== -->
+  <div class="dialog-overlay center" id="sessions-dialog">
+    <div class="dialog-sheet" style="max-width:480px;">
+      <button class="dialog-close-btn" onclick="closeSessionsDialog()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+      <div class="dialog-header">
+        <div class="dialog-header-icon blue">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.7L13 2.6a2 2 0 0 0-2 0L4 6.3A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4.1a2 2 0 0 0 2 0l7-4.1a2 2 0 0 0 1-1.7z"/></svg>
+        </div>
+        <div class="dialog-header-title">نشست‌های فعال</div>
+        <div class="dialog-header-sub" id="sessions-count-text">در حال بارگذاری...</div>
+      </div>
+      <div id="sessions-list" class="sessions-list"></div>
+      <div style="margin-top:14px;">
+        <button class="dialog-btn red" onclick="kickAllOtherSessions()">پایان دادن به همه نشست‌های دیگر</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bbn-shell">
+    <canvas class="bbn-fx" aria-hidden="true" hidden></canvas>
+    <div class="bbn-rings" aria-hidden="true"></div>
+    <nav class="bbn-dock" id="bbn-dock" role="tablist" aria-label="منوی اصلی بازی">
+      <div class="bbn-sheen" aria-hidden="true"></div>
+      <div class="bbn-track" aria-hidden="true"><div class="bbn-skin"></div></div>
+      <button type="button" class="bbn-slot" id="bbn-tab-shop" role="tab" data-page="shop" aria-controls="page-shop" aria-selected="false" tabindex="-1" aria-label="فروشگاه"><span class="bbn-icon"><span class="bbn-icon-in"><img src="/cdn/icc-shop.png" alt="" decoding="async"></span></span></button>
+      <button type="button" class="bbn-slot" id="bbn-tab-leaderboard" role="tab" data-page="leaderboard" aria-controls="page-leaderboard" aria-selected="false" tabindex="-1" aria-label="لیدر بورد"><span class="bbn-icon"><span class="bbn-icon-in"><img src="/cdn/icc-leaderboard.png" alt="" decoding="async"></span></span></button>
+      <button type="button" class="bbn-slot active" id="bbn-tab-playboard" role="tab" data-page="playboard" aria-controls="page-playboard" aria-selected="true" tabindex="0" aria-label="پلی بورد"><span class="bbn-icon"><span class="bbn-icon-in"><img src="/cdn/icc-playboard.png" alt="" decoding="async"></span></span></button>
+      <button type="button" class="bbn-slot" id="bbn-tab-chats" role="tab" data-page="chats" aria-controls="page-chats" aria-selected="false" tabindex="-1" aria-label="گفتگو" aria-describedby="nav-chats-badge"><span class="bbn-icon"><span class="bbn-icon-in"><img src="/cdn/icc-chat.png" alt="" decoding="async"><span class="bbn-badge" id="nav-chats-badge" hidden></span></span></span></button>
+      <button type="button" class="bbn-slot" id="bbn-tab-settings" role="tab" data-page="settings" aria-controls="page-settings" aria-selected="false" tabindex="-1" aria-label="تنظیمات"><span class="bbn-icon"><span class="bbn-icon-in"><img src="/cdn/icc-settings.png" alt="" decoding="async"></span></span></button>
+    </nav>
+  </div>
+</div>
+
+<dialog id="chat-requests-dialog" class="bb-requests-dialog" aria-labelledby="chat-requests-title">
+  <header class="bb-requests-head">
+    <h2 id="chat-requests-title">درخواست‌های دوستی</h2>
+    <form method="dialog"><button type="submit" aria-label="بستن">×</button></form>
+  </header>
+  <div id="friend-requests-list"></div>
+</dialog>
+
+<!-- ====== CHATROOM ====== -->
+<div class="chatroom-screen" id="chatroom-screen">
+  <!-- آیتم ۳۶: ترتیب مثل پیام‌رسان‌های فارسی است — بازگشت در راست‌ترین جا، بعد عکس روم، بعد
+       نام و خطِ وضعیت، و دکمه‌های کنشی در چپ. ارتفاعِ کادر در style.css کوتاه شده تا فضای
+       پیام‌ها بیشتر شود. -->
+  <div class="chatroom-header">
+    <button type="button" class="back" onclick="exitChatroom()" aria-label="بازگشت به گفتگوها">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg>
+    </button>
+    <button type="button" class="ch-avatar" id="ch-avatar" onclick="onChatAvatarClick()" aria-label="اطلاعات گفتگو">
+      <img src="/cdn/logo-icon.png">
+    </button>
+    <button type="button" class="ch-info" id="ch-info-button" onclick="onChatHeaderClick()">
+      <span class="ch-title" id="ch-title">چت روم</span>
+      <span class="ch-sub" id="ch-sub">آنلاین</span>
+    </button>
+    <button type="button" id="room-voice-start" class="gv-voice-start" onclick="BBRoomVoice.start()" aria-label="شروع تماس صوتی" title="شروع تماس صوتی" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vc-mic"/></svg>
+    </button>
+    <button type="button" class="ch-action-btn" id="ch-search-toggle" onclick="toggleChatSearch()" aria-label="جست‌وجوی پیام‌ها" aria-controls="chat-search-bar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.3 15.3 5 5"/></svg>
+    </button>
+    <div class="ch-tools">
+      <button type="button" class="ch-action-btn" id="ch-tools-toggle" onclick="toggleChatTools()" aria-label="گزینه‌های گفتگو" aria-controls="ch-tools-menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+      </button>
+      <div class="ch-tools-menu" id="ch-tools-menu" hidden>
+        <button type="button" onclick="toggleChatTools(false); onChatHeaderClick()">اطلاعات گفتگو</button>
+        <button type="button" id="ch-stories-btn" onclick="toggleChatTools(false); openConversationStories()">استوری‌ها</button>
+        <button type="button" id="gameroom-spinner-btn" class="tg-game-btn" onclick="toggleChatTools(false); openYaldaGameFab()" aria-label="بازی‌ها" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-game"/></svg> بازی‌ها</button>
+        <button type="button" id="ch-scroll-top-btn" onclick="toggleChatTools(false); scrollChatToTop()">رفتن به ابتدا</button>
+        <button type="button" id="ch-delete-btn" onclick="toggleChatTools(false); confirmDeleteChatRoom()" style="display:none">حذف گفتگو</button>
+      </div>
+    </div>
+  </div>
+  <div class="chat-search-bar" id="chat-search-bar" hidden>
+    <input type="search" id="chat-search-input" oninput="runChatSearch(this.value)" aria-label="جست‌وجوی پیام‌ها" placeholder="متن، @شناسه یا شمارهٔ همراه…">
+    <span id="chat-search-count" aria-live="polite"></span>
+    <button type="button" onclick="toggleChatSearch(false)" aria-label="بستن جست‌وجو">×</button>
+  </div>
+  <div class="bb-message-search-results" id="chat-search-results" hidden></div>
+  <button type="button" id="room-voice-pin" class="gv-voice-pin" onclick="BBRoomVoice.open()" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vc-mic"/></svg>
+    <span><strong>تماس صوتی زنده</strong><small></small></span><span aria-hidden="true">‹</span>
+  </button>
+  <div class="pinned-area" id="pinned-area"></div>
+  <div class="bb-match-offers" id="match-offers-chat" hidden aria-label="درخواست‌های بازی از پلی‌بورد"></div>
+  <time id="chat-date-float" class="chat-date-float" hidden></time>
+  <div class="messages-container" id="messages-container">
+    <div id="chat-older" class="chat-history-spinner" role="status" aria-label="در حال دریافت پیام‌ها" hidden></div>
+    <div id="messages-list"></div>
+  </div>
+  <div class="bb-chat-jumps">
+    <button type="button" id="scroll-to-bottom-btn" onclick="jumpChatToLatest()" aria-label="رفتن به آخرین پیام" style="display:none"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+  <div class="typing-line" id="typing-indicator"></div>
+  <div class="reply-preview" id="reply-preview">
+    <div class="rp-info">
+      <div class="rp-name" id="rp-name"></div>
+      <div id="rp-text"></div>
+    </div>
+    <span class="rp-close" onclick="cancelReply()">✕</span>
+  </div>
+  <div class="sticker-picker" id="sticker-picker">
+    <div class="sticker-item" onclick="sendSticker('S1')"><img src="/sticker/S1.webp" loading="lazy" decoding="async" onerror="this.outerHTML='😀'"></div>
+    <div class="sticker-item" onclick="sendSticker('S2')"><img src="/sticker/S2.webp" loading="lazy" decoding="async" onerror="this.outerHTML='😍'"></div>
+    <div class="sticker-item" onclick="sendSticker('S3')"><img src="/sticker/S3.webp" loading="lazy" decoding="async" onerror="this.outerHTML='🥳'"></div>
+    <div class="sticker-item" onclick="sendSticker('S4')"><img src="/sticker/S4.webp" loading="lazy" decoding="async" onerror="this.outerHTML='🤩'"></div>
+    <div class="sticker-item" onclick="sendSticker('S5')"><img src="/sticker/S5.webp" loading="lazy" decoding="async" onerror="this.outerHTML='😎'"></div>
+    <div class="sticker-item" onclick="sendSticker('S6')"><img src="/sticker/S6.webp" loading="lazy" decoding="async" onerror="this.outerHTML='🤗'"></div>
+  </div>
+  <!-- Upload progress for voice/image: the only place the user learns a send is still in
+       flight, which is what stopped them re-recording over a good upload. -->
+  <div class="voice-note-meter" id="voice-note-meter" hidden>
+    <span class="voice-note-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="voice-note-label" role="status"></span><time>00:00</time>
+    <button type="button" onclick="toggleVoice()">پایان و ارسال</button>
+  </div>
+  <div class="chat-upload-bar" id="chat-upload-bar">
+    <div class="cub-track"><div class="cub-fill"></div></div>
+    <span class="cub-label"></span>
+    <span class="cub-pct"></span>
+    <button type="button" class="cub-retry" onclick="retryLastMedia()">تلاش دوباره</button>
+    <button type="button" class="cub-x" aria-label="لغو" onclick="cancelMediaUpload(); hideUploadBar()">✕</button>
+  </div>
+  <div id="inline-edit-banner" class="inline-edit-banner" hidden>
+    <span>ویرایش پیام</span><button type="button" onclick="closeEditDialog()" aria-label="لغو ویرایش">×</button>
+  </div>
+  <div class="chat-input-bar">
+    <input type="file" id="img-upload" accept="image/jpeg,image/png,image/webp,image/gif,image/*" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;" onchange="uploadImage(this)">
+    <button type="button" id="composer-send" class="send-circle" onclick="sendChatMsg()" aria-label="ارسال پیام" hidden>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+    </button>
+    <button type="button" id="voice-btn" class="send-circle composer-voice" onclick="toggleVoice()" aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vc-mic"/></svg>
+    </button>
+    <!-- Item 20: a textarea so channel posts can have line breaks (Enter has never sent here;
+         only the send button does). maxlength is raised to the channel ceiling by
+         applyComposerAccess() while the channel is open. -->
+    <!-- آیتم ۳۵: enterkeyhint کلید صفحه‌کلید گوشی را به «ارسال» تبدیل می‌کند؛ خودِ ارسال در client.js با onkeydown انجام می‌شود -->
+    <textarea id="chat-input" rows="1" placeholder="پیام شما..." maxlength="4096" enterkeyhint="send"></textarea>
+    <textarea id="edit-text" rows="1" maxlength="4096" enterkeyhint="done" aria-label="ویرایش پیام" hidden></textarea>
+    <button type="button" class="att-btn staff-no-attachment" onclick="document.getElementById('img-upload').click()" aria-label="انتخاب عکس از گالری">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6.3-6.3a2.5 2.5 0 0 1 3.5 3.5l-8.3 8.3a4 4 0 0 1-5.7-5.7l8.5-8.5"/></svg>
+    </button>
+    <button type="button" id="poll-spinner-btn" class="att-btn" onclick="openPollComposer()" aria-label="نظرسنجی" style="display:none"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><use href="#i-poll"/></svg></button>
+    <button type="button" id="chat-emoji-toggle" class="att-btn staff-no-attachment" onclick="toggleStickerPicker()" aria-label="اموجی، استیکر و گیف" aria-expanded="false" aria-controls="sticker-picker"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 13.8c2 3 6 3 8 0M9 9h.01M15 9h.01"/></svg></button>
+  </div>
+</div>
+
+<!-- ====== IMAGE SEND DIALOG (preview + crop + caption, item 7) ====== -->
+<div class="dialog-overlay center is-overlay" id="img-send-dialog">
+  <div class="dialog-sheet is-sheet">
+    <div class="is-head">
+      <div class="is-title">ارسال تصویر</div>
+      <button type="button" class="is-close" aria-label="بستن" onclick="closeImgSend()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="is-stage" id="is-stage">
+      <canvas id="is-canvas"></canvas>
+      <div class="is-frame" id="is-frame">
+        <span class="h nw"></span><span class="h ne"></span>
+        <span class="h sw"></span><span class="h se"></span>
+      </div>
+    </div>
+    <div class="is-tools">
+      <div class="is-aspects" id="is-aspects">
+        <button type="button" class="is-asp on" data-asp="0" onclick="isSetAspect(this)">آزاد</button>
+        <button type="button" class="is-asp" data-asp="1" onclick="isSetAspect(this)">۱:۱</button>
+        <button type="button" class="is-asp" data-asp="1.3333" onclick="isSetAspect(this)">۴:۳</button>
+        <button type="button" class="is-asp" data-asp="0.75" onclick="isSetAspect(this)">۳:۴</button>
+        <button type="button" class="is-asp" data-asp="1.7778" onclick="isSetAspect(this)">۱۶:۹</button>
+      </div>
+      <div class="is-ops">
+        <button type="button" class="is-op" onclick="isRotate()" title="چرخش">↻</button>
+        <button type="button" class="is-op" onclick="isResetCrop()" title="بازنشانی برش">⤢</button>
+      </div>
+    </div>
+    <input class="glass-input is-cap" id="is-caption" type="text" maxlength="500" placeholder="توضیح تصویر (اختیاری)…">
+    <div class="profile-dlg-actions two">
+      <button class="dialog-btn glass" onclick="closeImgSend()">انصراف</button>
+      <button class="dialog-btn primary" onclick="confirmImgSend()">ارسال</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== GIFT SEND DIALOG (item 11) ====== -->
+<!-- Buying and giving are one step on purpose: a gift you own but have not sent yet would be
+     a second inventory to explain, and nothing in the design needs it. -->
+<div class="dialog-overlay center" id="gift-send-dialog">
+  <div class="dialog-sheet gs-sheet">
+    <button class="dialog-close-btn" onclick="closeGiftSend()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon gold">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-gift"/></svg>
+      </div>
+      <div class="dialog-header-title">ارسال هدیه</div>
+      <div class="dialog-header-sub" id="gs-sub">هدیه را انتخاب کنید</div>
+    </div>
+    <!-- آیتم ۳: کارت‌های شبکه png هستند تا سبک بمانند؛ نسخه‌ی متحرک tgs همین‌جا در پیش‌نمایش
+         بزرگ پخش می‌شود، یعنی دقیقاً جایی که کاربر گیفت را انتخاب کرده و نگاهش به آن است. -->
+    <div class="gs-preview" id="gs-preview" style="display:none;">
+      <div class="gs-art" id="gs-art">
+        <span class="gs-art-em" id="gs-art-em">🎁</span>
+        <img class="gs-art-png" id="gs-art-png" alt="" style="display:none;">
+        <div class="gs-anim" id="gs-anim"></div>
+      </div>
+      <div class="gs-preview-meta">
+        <div class="gs-preview-name" id="gs-art-name"></div>
+        <div class="gs-preview-rar" id="gs-art-rar"></div>
+        <div class="gs-preview-code" id="gs-art-code"></div>
+      </div>
+    </div>
+    <label class="gs-label" for="gs-to">گیرنده</label>
+    <input class="glass-input" id="gs-to" type="text" maxlength="20" autocomplete="off" placeholder="نام کاربری گیرنده">
+    <div class="gs-grid" id="gs-grid"></div>
+    <input class="glass-input gs-msg" id="gs-msg" type="text" maxlength="200" placeholder="پیام همراه هدیه (اختیاری)…">
+    <div class="gs-total" id="gs-total"></div>
+    <div class="profile-dlg-actions two">
+      <button class="dialog-btn glass" onclick="closeGiftSend()">انصراف</button>
+      <button class="dialog-btn primary" id="gs-confirm" onclick="confirmGiftSend()">ارسال هدیه</button>
+    </div>
+    <!-- آیتم ۸: پرداخت ریالی با درگاه زرین‌پال. فقط برای گیفتی دیده می‌شود که سازنده در پنل
+         برایش قیمت ریالی گذاشته باشد. -->
+    <button class="dialog-btn green gs-rial" id="gs-rial" onclick="buyGiftWithRial()" style="display:none;"></button>
+  </div>
+</div>
+
+<!-- ====== GIFT DETAIL DIALOG (item 11) ====== -->
+<!-- Opened from a profile shelf or from a /gift/<code> link. The link box is the whole point
+     of the unique code: the owner shares the copy, not the catalog entry. -->
+<div class="dialog-overlay gv-overlay" id="gift-view-dialog">
+  <div class="dialog-sheet gv-sheet">
+    <button class="dialog-close-btn" onclick="closeGiftView()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <!-- آیتم ۳ (دستهٔ چهارم): «باتوم شیت نمایش گیفت انیمیشنی باز و بسته بشه» + تصویر مرجعِ دوم.
+         قهرمانِ sheet همان زبانِ کارتِ قفسه است: پس‌زمینهٔ اختصاصیِ گیفت روی .gv-hero و
+         نقش‌مایهٔ تکرارشونده روی .gv-hero-wm، و هنرِ اصلی بزرگ و وسط. سه لایهٔ هنر
+         (اموجی / png / انیمیشن lottie) و همهٔ idهای پیشین دست‌نخورده مانده‌اند تا هر شش
+         فراخوانِ موجودِ openGiftView بدون هیچ تغییری کار کنند. -->
+    <div class="gv-hero" id="gv-hero">
+      <span class="gv-hero-wm" id="gv-hero-wm"></span>
+      <div class="gv-art" id="gv-art">
+        <span id="gv-emoji">🎁</span>
+        <img id="gv-png" class="gv-png" alt="" style="display:none;">
+        <div class="gv-anim" id="gv-anim"></div>
+      </div>
+    </div>
+    <div class="gv-head">
+      <div class="gv-title" id="gv-title"></div>
+      <div class="gv-serial" id="gv-serial"></div>
+      <div class="gv-cat" id="gv-cat"></div>
+      <div class="gv-rarity" id="gv-rarity"></div>
+    </div>
+    <div class="gv-rows" id="gv-rows"></div>
+    <div class="gv-msg" id="gv-msg" style="display:none;"></div>
+    <div class="gv-link">
+      <input id="gv-link-input" type="text" readonly>
+      <button type="button" class="gv-copy" onclick="copyGiftLink()">کپی</button>
+    </div>
+    <div class="profile-dlg-actions" id="gv-actions"></div>
+  </div>
+</div>
+
+<!-- ====== MODERATION PANEL (in-game, staff) ====== -->
+<div class="admin-panel mod-panel" id="admin-panel">
+  <div class="admin-topbar mod-topbar">
+    <div class="back" onclick="exitAdminPanel()">›</div>
+    <div class="mod-head">
+      <div class="mod-title"><svg class="mod-shield" viewBox="0 0 24 24" fill="currentColor"><use href="#i-shield"></use></svg>پنل نظارت</div>
+      <div class="mod-role" id="admin-role-line">سازنده</div>
+    </div>
+    <div class="mod-refresh" onclick="refreshAdminTab()" title="بازخوانی">↻</div>
+  </div>
+
+  <div class="mod-tabs">
+    <div class="admin-tab mod-tab active" data-admin-tab="reports" onclick="switchAdminTab('reports')">
+      <span class="ic">🚨</span><span class="tx">گزارش‌ها</span><span class="mod-tab-count" id="mod-count-reports"></span>
+    </div>
+    <div class="admin-tab mod-tab" data-admin-tab="users" onclick="switchAdminTab('users')">
+      <span class="ic">👥</span><span class="tx">کاربران</span>
+    </div>
+    <div class="admin-tab mod-tab" data-admin-tab="rooms" onclick="switchAdminTab('rooms')">
+      <span class="ic">💬</span><span class="tx">چت روم‌ها</span>
+    </div>
+    <div class="admin-tab mod-tab" data-admin-tab="stats" onclick="switchAdminTab('stats')">
+      <span class="ic">📊</span><span class="tx">آمار</span>
+    </div>
+  </div>
+
+  <div class="admin-content">
+    <div id="admin-tab-reports" class="admin-page">
+      <div class="mod-chips" id="mod-report-filter">
+        <button class="mod-chip active" data-rf="all">همه</button>
+        <button class="mod-chip" data-rf="message">پیام</button>
+        <button class="mod-chip" data-rf="user">کاربر</button>
+        <button class="mod-chip" data-rf="game-cheat">نقاشی</button>
+      </div>
+      <div id="admin-reports-list"></div>
+    </div>
+    <div id="admin-tab-users" class="admin-page" style="display:none;">
+      <input class="search-input" id="admin-user-search" placeholder="🔎 جستجوی نام کاربری...">
+      <div id="admin-user-result"></div>
+    </div>
+    <div id="admin-tab-rooms" class="admin-page" style="display:none;">
+      <input class="search-input" id="admin-room-search" placeholder="🔎 جستجوی نام چت روم یا استان...">
+      <div id="admin-rooms-list"></div>
+    </div>
+    <div id="admin-tab-stats" class="admin-page" style="display:none;">
+      <div id="admin-stats-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Report review sheet: reported text + BOTH profiles + verdict actions -->
+<div class="dialog-overlay mod-overlay" id="mod-review-dialog">
+  <div class="dialog-sheet mod-sheet" id="mod-review-sheet"></div>
+</div>
+
+<!-- Full moderation profile sheet: profile, wall posts, bio + badge tools -->
+<div class="dialog-overlay mod-overlay" id="mod-profile-dialog">
+  <div class="dialog-sheet mod-sheet" id="mod-profile-sheet"></div>
+</div>
+
+<!-- ====== PROFILE DIALOG ====== -->
+<!-- Items 1/2/8: this sheet and the settings page share one visual language — a hero block with
+     the purchased cover behind the account info (not as a banner above it), the two currency
+     cards flanking the avatar, a stat row, then a segmented control over the panes. -->
+<div class="dialog-overlay" id="profile-dialog">
+  <div class="dialog-sheet pf-sheet" id="dp-sheet">
+    <div class="pf-top">
+      <button class="pf-top-btn" onclick="closeProfileDialog()" aria-label="بستن">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-back"/></svg>
+      </button>
+      <div class="pf-top-actions" id="dp-top-actions"></div>
+    </div>
+    <div class="pf-hero">
+      <!-- The cover is the hero's background (item 8), so it banners the account info instead
+           of pushing it down the sheet. -->
+      <div class="dp-cover" id="dp-cover"></div>
+      <div class="pf-hero-body">
+        <div class="pf-crown-row">
+          <button type="button" class="pf-wallet coin" id="dp-wallet-coin">
+            <img class="pfw-ic" src="/cdn/coin.png" alt="" data-fallback="🪙">
+            <span class="pfw-val" id="dp-coins">۰</span>
+            <span class="pfw-lbl">بلک کوین</span>
+          </button>
+          <div class="pf-avatar-slot">
+            <div class="avatar-big" id="dp-avatar-frame" role="button" tabindex="0" onclick="openProfileAvatar(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-label="تصویر پروفایل">
+              <img id="dp-avatar-img" src="" alt="" style="display:none;">
+              <span id="dp-initial"></span>
+              <div class="dp-av-uname" id="dp-avatar-username"></div>
+              <div class="banned-overlay" id="dp-banned" style="display:none;">
+                <span class="banned-ribbon">کاربر مسدود</span>
+              </div>
+            </div>
+            <div class="pf-vip" id="dp-vip" style="display:none;">VIP</div>
+            <!-- Owned gifts orbit the avatar, as in the reference design. Filled by
+                 loadProfileGifts from the same list the grid below uses. -->
+            <div class="pf-orbit" id="dp-orbit"></div>
+          </div>
+          <button type="button" class="pf-wallet gem" id="dp-wallet-gem">
+            <img class="pfw-ic" src="/cdn/gem.png" alt="" data-fallback="💎">
+            <span class="pfw-val" id="dp-gems">۰</span>
+            <span class="pfw-lbl">بلک جم</span>
+          </button>
+        </div>
+        <div class="pf-name" id="dp-name"></div>
+        <div class="pf-handle" id="dp-handle"></div>
+        <div class="pf-tags" id="dp-tags"></div>
+        <div class="pf-role" id="dp-role"></div>
+        <div class="pf-status" id="dp-status"></div>
+        <div class="pf-bio" id="dp-bio"></div>
+        <div class="pf-meta" id="dp-meta"></div>
+      </div>
+    </div>
+    <!-- Staff warning box (green/red), shown when set -->
+    <div class="dp-warning-box" id="dp-warning" style="display:none;"></div>
+    <div class="pf-stats">
+      <div class="pf-stat"><div class="v" id="dp-level-num">۱</div><div class="k">سطح</div></div>
+      <div class="pf-stat"><div class="v ic" id="dp-league-icon"></div><div class="k" id="dp-league-name">برنزی</div></div>
+      <div class="pf-stat"><div class="v" id="dp-rate">۰٪</div><div class="k">حدس درست</div></div>
+      <div class="pf-stat"><div class="v" id="dp-friends-count">۰</div><div class="k">دوستان</div></div>
+    </div>
+    <div class="profile-dlg-actions" id="dp-actions"></div>
+    <div class="pf-seg profile-subtabs">
+      <button type="button" class="pf-seg-btn profile-subtab active" data-prof-tab="gifts" onclick="switchProfileTab('gifts')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-gift"/></svg>
+        <span>هدیه‌ها</span><span class="pf-seg-badge" id="dp-gifts-badge" style="display:none;"></span>
+      </button>
+      <button type="button" class="pf-seg-btn profile-subtab" data-prof-tab="games" onclick="switchProfileTab('games')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-paint"/></svg>
+        <span>بازی‌ها</span>
+      </button>
+      <button type="button" class="pf-seg-btn profile-subtab" data-prof-tab="friends" onclick="switchProfileTab('friends')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-heart"/></svg>
+        <span>دوستان</span>
+      </button>
+      <button type="button" class="pf-seg-btn profile-subtab" data-prof-tab="info" onclick="switchProfileTab('info')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-user"/></svg>
+        <span>بلک‌پست</span>
+      </button>
+    </div>
+    <div class="pf-pane" id="dp-tab-gifts">
+      <div class="dp-gifts" id="dp-gifts" style="display:none;">
+        <div class="dp-gifts-head">
+          <span class="dp-gifts-title">هدیه‌ها</span>
+          <span class="dp-gifts-count" id="dp-gifts-count"></span>
+        </div>
+        <div class="dp-gifts-grid" id="dp-gifts-strip"></div>
+      </div>
+      <div class="pf-empty" id="dp-gifts-empty">🎁 هنوز هدیه‌ای دریافت نکرده</div>
+    </div>
+    <div class="pf-pane" id="dp-tab-info" style="display:none;">
+      <div class="wall-header">
+        <button class="wall-add-btn" id="add-blackpost-btn" onclick="openBlackPostDialog()" style="display:none;">+</button>
+        <div class="wall-title">بلک‌پست</div>
+      </div>
+      <div id="dp-wall-list"></div>
+    </div>
+    <div class="pf-pane" id="dp-tab-friends" style="display:none;">
+      <div class="friend-grid" id="dp-friends-grid"></div>
+    </div>
+    <div class="pf-pane" id="dp-tab-games" style="display:none;">
+      <div id="dp-games-list" class="dp-games-list"></div>
+    </div>
+    <!-- Full-width send-gift call to action, pinned to the foot of the sheet. -->
+    <div class="pf-cta" id="dp-cta"></div>
+  </div>
+</div>
+
+<div class="dialog-overlay conversation-info" id="roominfo-dialog">
+  <section class="conversation-info-panel" role="dialog" aria-modal="true" aria-labelledby="ri-panel-title" dir="rtl">
+    <header class="ri-toolbar">
+      <button type="button" id="ri-back" onclick="backRoomInfo()" aria-label="بازگشت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7m7-7H3"/></svg></button>
+      <h2 id="ri-panel-title">اطلاعات گروه</h2>
+      <button type="button" id="ri-edit" onclick="showRoomEditor()" aria-label="ویرایش گروه" title="ویرایش گروه" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.7-1 11-11a2.7 2.7 0 0 0-3.8-3.8l-11 11ZM14 6l4 4"/></svg></button>
+    </header>
+    <div class="ri-content">
+      <div id="ri-overview">
+        <div class="ri-identity">
+          <div class="ri-icon" id="ri-room-avatar"></div>
+          <h3 id="ri-room-name">چت‌روم</h3>
+          <span class="ri-status"><span id="ri-online-count">…</span> آنلاین</span>
+          <p id="ri-about" hidden></p>
+        </div>
+        <div class="ri-quick-actions">
+          <button type="button" onclick="closeRoomInfoDialog(); toggleChatSearch(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>جست‌وجو</span></button>
+          <button type="button" onclick="copyRoomLink()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M8 17l-1 1a3.5 3.5 0 0 1-5-5l5-5a3.5 3.5 0 0 1 5 0m0 8a3.5 3.5 0 0 0 5 0l5-5a3.5 3.5 0 0 0-5-5l-1 1"/></svg><span>کپی لینک</span></button>
+          <button type="button" id="ri-play-song" onclick="toggleChatroomSong()" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 18a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0Zm11-2a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0Z"/></svg><span>پخش آهنگ</span></button>
+        </div>
+        <div class="ri-tabs" id="ri-tabs" role="tablist" aria-label="محتوای گروه">
+          <button type="button" role="tab" data-ri-tab="members" id="ri-tab-members" aria-selected="true" aria-controls="ri-members-pane">اعضا</button>
+          <button type="button" role="tab" data-ri-tab="stories" id="ri-tab-stories" aria-selected="false" aria-controls="ri-stories-pane" tabindex="-1">استوری</button>
+          <button type="button" role="tab" data-ri-tab="media" id="ri-tab-media" aria-selected="false" aria-controls="ri-shared-pane" tabindex="-1">رسانه</button>
+          <button type="button" role="tab" data-ri-tab="voice" id="ri-tab-voice" aria-selected="false" aria-controls="ri-shared-pane" tabindex="-1">ویس</button>
+          <button type="button" role="tab" data-ri-tab="links" id="ri-tab-links" aria-selected="false" aria-controls="ri-shared-pane" tabindex="-1">پیوندها</button>
+        </div>
+        <div id="ri-members-pane" class="ri-pane" role="tabpanel" aria-labelledby="ri-tab-members">
+          <p class="ri-private-note" id="ri-private-note" hidden>فهرست اعضای آنلاین فقط برای پرسنل نمایش داده می‌شود.</p>
+          <section class="ri-section"><h3>مدیران آنلاین</h3><div id="ri-admins"></div></section>
+          <section class="ri-section"><h3>اعضای آنلاین</h3><div id="ri-members"></div></section>
+        </div>
+        <div id="ri-stories-pane" class="ri-pane" role="tabpanel" aria-labelledby="ri-tab-stories" hidden>
+          <div class="friend-stories-rail" id="ri-story-rail" hidden></div><p class="ri-empty" id="ri-story-status" role="status"></p>
+        </div>
+        <div id="ri-shared-pane" class="ri-pane" role="tabpanel" hidden></div>
+      </div>
+      <div id="ri-profile-actions" class="ri-profile-actions" hidden></div>
+    </div>
+  </section>
+</div>
+
+<div id="chat-stories-dialog" class="dialog-overlay center">
+  <section class="dialog-sheet chat-context-stories" role="dialog" aria-modal="true" aria-labelledby="chat-stories-title">
+    <button type="button" class="dialog-close-btn" onclick="closeConversationStories()" aria-label="بستن استوری‌های گفتگو">×</button>
+    <h2 id="chat-stories-title">استوری‌های گفتگو</h2>
+    <div class="friend-stories-rail" id="chat-context-story-rail" hidden></div><p class="ri-empty" id="chat-context-story-status" role="status"></p>
+  </section>
+</div>
+
+<!-- ====== آیتم ۳۸: چه کسانی واکنش زده‌اند ====== -->
+<div class="dialog-overlay center" id="rxusers-dialog">
+  <div class="dialog-sheet rxu-sheet">
+    <button class="dialog-close-btn" onclick="closeReactionUsers()">✕</button>
+    <div class="rxu-head">واکنش‌ها</div>
+    <div class="rxu-list" id="rxu-list"></div>
+  </div>
+</div>
+
+<!-- ====== REPORT DIALOG ====== -->
+<div class="dialog-overlay center" id="report-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeReportDialog()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon red">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-flag"/></svg>
+      </div>
+      <div class="dialog-header-title">گزارش تخلف</div>
+      <div class="dialog-header-sub">دلیل گزارش را انتخاب کنید</div>
+    </div>
+    <!-- Item 10: four reasons only. The free-text box belongs to «سایر» — for the other three
+         the reason itself already says everything a moderator needs. -->
+    <div class="report-reasons" id="report-reasons">
+      <div class="report-reason-btn" data-reason="avatar"><div class="icon">🖼</div><div>عکس پروفایل نامناسب</div></div>
+      <div class="report-reason-btn" data-reason="username"><div class="icon">🔤</div><div>نام کاربری نامناسب</div></div>
+      <div class="report-reason-btn" data-reason="cheat"><div class="icon">⚠️</div><div>تقلب</div></div>
+      <div class="report-reason-btn" data-reason="other"><div class="icon">📝</div><div>سایر</div></div>
+    </div>
+    <textarea class="glass-input" id="report-details" placeholder="توضیح تخلف را بنویسید..." maxlength="300" style="display:none;"></textarea>
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeReportDialog()">انصراف</button>
+      <button class="dialog-btn red" onclick="submitReport()">ارسال گزارش</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== BAN DIALOG ====== -->
+<div class="dialog-overlay center" id="ban-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeBanDialog()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon red">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-ban"/></svg>
+      </div>
+      <div class="dialog-header-title">مسدودسازی</div>
+      <div class="dialog-header-sub">کاربر: <b id="ban-target"></b></div>
+    </div>
+    <div class="report-reasons" id="ban-durations">
+      <!-- Item 42: a moderator or support agent may ban for one of these five spans only. The longer
+           spans and «دائمی» carry .ban-dur-senior and are revealed for senior support and creators
+           alone; the server refuses them from anyone else, so this is convenience, not the guard. -->
+      <div class="report-reason-btn" data-hours="1"><div class="icon">⏰</div><div>۱ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="8"><div class="icon">⏰</div><div>۸ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="24"><div class="icon">📅</div><div>۲۴ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="48"><div class="icon">📅</div><div>۴۸ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="72"><div class="icon">📅</div><div>۷۲ ساعت</div></div>
+      <div class="report-reason-btn ban-dur-senior" data-hours="168"><div class="icon">📆</div><div>۷ روز</div></div>
+      <div class="report-reason-btn ban-dur-senior" data-hours="720"><div class="icon">📆</div><div>۳۰ روز</div></div>
+      <div class="report-reason-btn ban-dur-senior" data-hours="0" id="ban-permanent-btn"><div class="icon">🚫</div><div>دائمی</div></div>
+    </div>
+    <input class="glass-input" id="ban-reason" placeholder="دلیل بن..." style="margin-top:10px;">
+    <div class="profile-dlg-actions" style="margin-top:14px; display:flex; gap:8px; flex-direction:column;">
+      <div style="display:flex; gap:8px;">
+        <button class="dialog-btn glass" style="flex:1;" onclick="closeBanDialog()">انصراف</button>
+        <button class="dialog-btn red" style="flex:1;" onclick="submitBan()">⛔ مسدود کن</button>
+      </div>
+      <button class="dialog-btn glass" onclick="adminDeleteAvatar()" style="background:linear-gradient(145deg, rgba(255,193,7,0.3), rgba(255,143,0,0.15)); border-color:var(--accent-yellow);">🖼 حذف عکس پروفایل</button>
+      <button class="dialog-btn red" id="perma-ban-btn" onclick="adminPermaBan()" style="display:none;">🚫 مسدود دائمی</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== STAFF: MUTE (chat-room silence) DIALOG ====== -->
+<div class="dialog-overlay center" id="mute-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeMuteDialog()">✕</button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon red">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-chat"/></svg>
+      </div>
+      <div class="dialog-header-title">سکوت در چت روم</div>
+      <div class="dialog-header-sub">کاربر: <b id="mute-target"></b></div>
+    </div>
+    <div class="report-reasons" id="mute-durations">
+      <div class="report-reason-btn selected" data-hours="1"><div class="icon">⏰</div><div>۱ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="6"><div class="icon">🕕</div><div>۶ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="24"><div class="icon">📅</div><div>۲۴ ساعت</div></div>
+      <div class="report-reason-btn" data-hours="168"><div class="icon">📆</div><div>۷ روز</div></div>
+      <div class="report-reason-btn" data-hours="0" id="mute-permanent-btn"><div class="icon">🔇</div><div>دائم</div></div>
+    </div>
+    <input class="glass-input" id="mute-reason" placeholder="دلیل سکوت..." style="margin-top:10px;">
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeMuteDialog()">انصراف</button>
+      <button class="dialog-btn red" onclick="submitMute()">🔇 سکوت کن</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== STAFF: WARNING BOX DIALOG ====== -->
+<div class="dialog-overlay center" id="warning-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeWarningDialog()">✕</button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon red">⚠️</div>
+      <div class="dialog-header-title">کادر هشدار</div>
+      <div class="dialog-header-sub">کاربر: <b id="warning-target"></b></div>
+    </div>
+    <div class="ep-label">رنگ کادر:</div>
+    <div class="report-reasons" id="warning-colors" style="grid-template-columns:repeat(2,1fr);">
+      <div class="report-reason-btn selected" data-color="red"><div class="icon">🔴</div><div>قرمز</div></div>
+      <div class="report-reason-btn" data-color="green"><div class="icon">🟢</div><div>سبز</div></div>
+    </div>
+    <div class="ep-label" style="margin-top:10px;">متن هشدار:</div>
+    <input class="glass-input" id="warning-text" maxlength="200" placeholder="مثلاً: این کاربر سابقه تخلف دارد" style="margin-top:6px;">
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeWarningDialog()">انصراف</button>
+      <button class="dialog-btn red" onclick="submitWarning()">درج هشدار</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== STAFF: RESET ACCOUNT DIALOG ====== -->
+<div class="dialog-overlay center" id="reset-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeResetDialog()">✕</button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon red">♻️</div>
+      <div class="dialog-header-title">بازنشانی اکانت</div>
+      <div class="dialog-header-sub">کاربر: <b id="reset-target"></b></div>
+    </div>
+    <div class="reset-options">
+      <label class="reset-opt"><input type="checkbox" id="reset-coins" checked> سکه‌ها (بازگشت به ۱۰۰)</label>
+      <label class="reset-opt"><input type="checkbox" id="reset-items" checked> همه آیتم‌های خریداری‌شده</label>
+      <label class="reset-opt"><input type="checkbox" id="reset-messages" checked> پک‌های پیام باز‌شده</label>
+      <label class="reset-opt"><input type="checkbox" id="reset-chalks" checked> گچ‌های باز‌شده</label>
+    </div>
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeResetDialog()">انصراف</button>
+      <button class="dialog-btn red" onclick="submitReset()">♻️ ریست کن</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ====== BLACKPOST ====== -->
+<div class="dialog-overlay center" id="blackpost-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeBlackPostDialog()">✕</button>
+    <h3 style="font-family:var(--font-display); font-size:26px; color:var(--accent-yellow); text-align:center; margin:6px 0 8px;">📝 بلک‌پست جدید</h3>
+    <div style="font-size:12px; color:var(--text-dim); text-align:center; margin-bottom:14px;">هر ۲۴ ساعت یک پست — حداکثر ۵۰۰ کاراکتر</div>
+    <input class="glass-input" id="bp-title" placeholder="عنوان..." maxlength="80" style="margin-bottom:10px;">
+    <textarea class="glass-input" id="bp-text" placeholder="دل‌نوشته..." maxlength="500" style="min-height:120px;"></textarea>
+    <div style="font-size:11px; color:var(--text-dim); text-align:left; margin-top:4px;"><span id="bp-counter">0</span>/500</div>
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeBlackPostDialog()">انصراف</button>
+      <button class="dialog-btn primary" onclick="submitBlackPost()">انتشار</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== EDIT PROFILE ====== -->
+<div class="dialog-overlay center" id="editprofile-dialog">
+  <!-- Compact layout (item 11): the fields that are short sit two per row, so the whole form
+       fits one phone screen instead of scrolling past the save button. -->
+  <div class="dialog-sheet ep-sheet">
+    <button class="dialog-close-btn" onclick="closeEditProfileDialog()">✕</button>
+    <div class="ep-title">✏️ ویرایش پروفایل</div>
+    <div class="ep-field">
+      <div class="ep-label">بیوگرافی <span class="ep-hint">حداکثر ۱۰۰ کاراکتر</span></div>
+      <textarea class="glass-input ep-bio" id="ep-bio" maxlength="100"></textarea>
+    </div>
+    <div class="ep-grid">
+      <div class="ep-field">
+        <div class="ep-label">استان</div>
+        <select class="glass-input" id="ep-province"></select>
+      </div>
+      <div class="ep-field">
+        <div class="ep-label">شهر</div>
+        <input class="glass-input" id="ep-city" maxlength="50">
+      </div>
+      <div class="ep-field">
+        <div class="ep-label">جنسیت</div>
+        <select class="glass-input" id="ep-gender">
+          <option value="0">نامشخص</option>
+          <option value="1">پسر</option>
+          <option value="2">دختر</option>
+        </select>
+      </div>
+      <!-- Item 23: a Jalali birth date. The three spinners are the field the user sees; #ep-birth
+           keeps the Gregorian YYYY-MM-DD that users.birth_date and computeAge() already speak, so
+           nothing behind this screen had to change. -->
+      <div class="ep-field ep-field-wide">
+        <div class="ep-label">تاریخ تولد (شمسی) <span class="ep-age" id="ep-age"></span></div>
+        <div class="jdate-row">
+          <select class="glass-input" id="ep-birth-y" onchange="onJDateChange()"></select>
+          <select class="glass-input" id="ep-birth-m" onchange="onJDateChange()"></select>
+          <select class="glass-input" id="ep-birth-d" onchange="onJDateChange()"></select>
+        </div>
+        <input type="hidden" id="ep-birth">
+      </div>
+    </div>
+    <div class="profile-dlg-actions two ep-actions">
+      <button class="dialog-btn glass sm" onclick="closeEditProfileDialog()">انصراف</button>
+      <button class="dialog-btn primary sm" onclick="submitEditProfile()">ذخیره</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== CHANGE USERNAME ====== -->
+<div class="dialog-overlay center" id="username-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeUsernameDialog()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-edit"/></svg>
+      </div>
+      <div class="dialog-header-title">تغییر نام کاربری</div>
+      <div class="dialog-header-sub" id="username-hint">دفعه اول رایگان است</div>
+    </div>
+    <input class="glass-input" id="new-username" placeholder="نام کاربری جدید (حداقل ۵ کاراکتر)..." minlength="5" maxlength="20">
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="closeUsernameDialog()">انصراف</button>
+      <button class="dialog-btn primary" onclick="submitChangeUsername()">تغییر</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== FRIEND REQUEST DIALOG ====== -->
+<div class="dialog-overlay center" id="friend-req-dialog">
+  <div class="dialog-sheet">
+    <button class="dialog-close-btn" onclick="closeFriendReqDialog()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header">
+      <div class="dialog-header-icon green">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-heart"/></svg>
+      </div>
+      <div class="dialog-header-title">درخواست دوستی</div>
+      <div class="dialog-header-sub">به <b id="fr-target"></b></div>
+    </div>
+    <textarea class="glass-input" id="fr-message" placeholder="پیام (اختیاری)..." maxlength="200" style="margin-bottom:14px;"></textarea>
+    <div class="profile-dlg-actions two" style="margin-top:14px;">
+      <button class="dialog-btn glass" onclick="sendFriendRequest(false)">معمولی (رایگان)</button>
+      <button class="dialog-btn primary" onclick="sendFriendRequest(true)">ویژه (۱۰ سکه)</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== ITEM 30: STORY VIEWER (Telegram-style) ====== -->
+<!-- نوارهای پیشرفت بالا، ضربه روی لبه‌ها برای جابجایی، وسط صفحه آزاد است تا متن بلند اسکرول شود. -->
+<div class="story-viewer" id="story-viewer">
+  <div class="sv-bars" id="sv-bars"></div>
+  <div class="sv-top">
+    <div class="sv-who">
+      <div class="sv-ring"><span id="sv-emoji">📣</span></div>
+      <div class="sv-titles">
+        <div class="sv-name" id="sv-name">استوری</div>
+        <div class="sv-sub">بلک بورد</div>
+      </div>
+    </div>
+    <button type="button" class="sv-close" onclick="closeStory()" aria-label="بستن استوری">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <!-- RTL: نیمه راست به استوری قبلی می‌رود و نیمه چپ به بعدی. -->
+  <div class="sv-zone sv-zone-prev" onclick="storyPrev()"></div>
+  <div class="sv-zone sv-zone-next" onclick="storyNext()"></div>
+  <div class="sv-body" id="sv-body">
+    <img class="sv-image" id="sv-image" alt="" style="display:none"
+         onerror="this.style.display='none'">
+    <div class="sv-text" id="sv-text"></div>
+  </div>
+  <div class="sv-actions" id="sv-actions"></div>
+</div>
+
+<!-- ====== ITEM 30: NEARBY USERS («دوست‌یاب») ====== -->
+<div class="nearby-screen" id="nearby-screen">
+  <div class="nearby-header">
+    <div class="back" onclick="closeNearby()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg>
+    </div>
+    <div class="nb-info">
+      <div class="nb-title">📍 دوست‌یاب</div>
+      <div class="nb-sub" id="nearby-sub">همشهری‌های تو</div>
+    </div>
+    <button type="button" class="nb-off-btn" id="nearby-off-btn" onclick="disableMyLocation()">
+      خاموش کردن
+    </button>
+  </div>
+  <div class="nb-range" id="nb-range">
+    <div class="nb-range-top">
+      <span>شعاع جستجو</span>
+      <span class="nb-km-label" id="nearby-km-label">کل شهر</span>
+    </div>
+    <input type="range" class="nb-slider" id="nearby-km" min="0" max="500" step="5" value="0"
+           aria-label="شعاع جستجو بر حسب کیلومتر"
+           oninput="onNearbyKmInput(this.value)" onchange="loadNearby()">
+    <div class="nb-hint" id="nb-hint">فهرستِ همشهری‌ها بدونِ موقعیت هم کامل است؛ با فعال‌کردنِ مکان، شعاعِ جستجو و فاصلهٔ کاربران اضافه می‌شود.</div>
+  </div>
+  <div class="nb-list" id="nearby-list"></div>
+</div>
+
+<!-- ====== GAME SCREEN ====== -->
+<div class="game-screen" id="game-screen">
+  <!-- Word bar (timer + word) -->
+  <div class="game-word-bar-new" id="game-word-bar-new">
+    <div class="gwb-time">
+      <img src="/cdn/time.png" alt="" onerror="this.style.display='none'">
+      <span id="game-time">30</span>
+    </div>
+    <div class="gwb-word" id="gwb-word">?</div>
+  </div>
+
+  <!-- Players grid (2x2 cards for ≤4, circular stack for >4) -->
+  <div class="game-players-grid" id="game-players-grid"></div>
+
+  <!-- Spinner for queue players -->
+  <div class="queue-spinner" id="queue-spinner"></div>
+  <!-- Legacy hidden -->
+  <div class="game-players" id="game-players" style="display:none;"></div>
+
+  <!-- Canvas area (background is the bg-black image at full size) -->
+  <div class="canvas-area" id="canvas-area">
+    <canvas id="game-canvas"></canvas>
+    <div id="game-waiting-overlay" class="game-waiting">
+      <div>در انتظار بازیکنان...</div>
+      <div class="spinner"></div>
+      <div style="font-size:14px; color:rgba(255,255,255,0.7); font-family:var(--font-body);" id="queue-info"></div>
+      <div class="game-waiting-players" id="game-waiting-players"></div>
+    </div>
+    <!-- Ready dialog (10s countdown before round starts) -->
+    <div class="ready-overlay" id="ready-overlay">
+      <div class="ready-card">
+        <div class="ready-title">آماده باش !</div>
+        <div class="ready-subtitle" id="ready-subtitle">باید این موضوع رو بکشی :</div>
+        <div class="ready-word" id="ready-word"></div>
+        <div class="ready-countdown" id="ready-countdown">10</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Word options for guessers (9 buttons) -->
+  <div class="word-options-wrap" id="word-options-wrap" style="display:none;">
+    <div class="word-options-grid" id="word-options-grid"></div>
+  </div>
+
+  <!-- Word blanks for drawer (dashed boxes showing the word) -->
+  <div class="word-blanks-wrap" id="word-blanks-wrap" style="display:none;">
+    <div class="guess-blanks" id="guess-blanks-1"></div>
+    <div class="guess-blanks" id="guess-blanks-2"></div>
+  </div>
+
+  <!-- Drawing tools — every shop chalk color is present here; locked until owned (or premium) -->
+  <div class="drawing-tools" id="drawing-tools">
+    <div class="color-btn locked" data-color="#ef4444" data-chalk="chalk_red" style="background:#ef4444"></div>
+    <div class="color-btn locked" data-color="#3b82f6" data-chalk="chalk_blue" style="background:#3b82f6"></div>
+    <div class="color-btn locked" data-color="#22c55e" data-chalk="chalk_green" style="background:#22c55e"></div>
+    <div class="color-btn locked" data-color="#a855f7" data-chalk="chalk_purple" style="background:#a855f7"></div>
+    <div class="color-btn locked" data-color="#ec4899" data-chalk="chalk_pink" style="background:#ec4899"></div>
+    <div class="color-btn locked" data-color="#f97316" data-chalk="chalk_orange" style="background:#f97316"></div>
+    <div class="color-btn locked" data-color="#eab308" data-chalk="chalk_yellow" style="background:#eab308"></div>
+    <div class="color-btn locked" data-color="#06b6d4" data-chalk="chalk_cyan" style="background:#06b6d4"></div>
+    <div class="color-btn locked color-neon" data-color="#00e676" data-chalk="chalk_neon" style="background:#00e676"></div>
+    <div class="color-btn active" data-color="#ffffff" data-chalk="chalk_white" style="background:#ffffff"></div>
+    <div class="tool-btn locked" id="erase-btn" title="پاک‌کن (نیاز به خرید)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M16.24 3.56l4.95 4.94c.78.79.78 2.05 0 2.84L12 20.53a4.01 4.01 0 0 1-5.66 0L2.81 17a2.01 2.01 0 0 1 0-2.83l11.42-11.42a2.01 2.01 0 0 1 2.83 0z"/></svg>
+    </div>
+    <div class="tool-btn" id="clear-btn" title="پاکسازی">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><use href="#i-trash"/></svg>
+    </div>
+  </div>
+
+  <!-- Footer: in QUEUE only show exit; in GAME show all relevant buttons -->
+  <div class="game-footer-row" id="game-footer-row">
+    <button class="gbtn gbtn-red" id="btn-exit-game" onclick="exitGame()">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M10 17l5-5-5-5v3H3v4h7v3zm9-15H5a2 2 0 0 0-2 2v4h2V4h14v16H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+      <span class="gbtn-tx">خروج</span>
+    </button>
+    <button class="gbtn gbtn-green" id="btn-change-topic" onclick="changeTopic()" style="display:none;">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 6.4A8 8 0 0 0 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.7-4.2L13 11h7V4z"/></svg>
+      <span class="gbtn-tx">موضوع</span>
+      <span class="gbtn-cost"><img src="/cdn/gem.png" onerror="this.replaceWith(document.createTextNode('💎'))">۳</span>
+    </button>
+    <button class="gbtn gbtn-blue" id="btn-buy-time" onclick="buyExtraTime()" style="display:none;">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-4v-2h2V7h2z"/></svg>
+      <span class="gbtn-tx">+۳۰ث</span>
+      <span class="gbtn-cost"><img src="/cdn/gem.png" onerror="this.replaceWith(document.createTextNode('💎'))">۳</span>
+    </button>
+    <button class="gbtn gbtn-yellow" id="btn-buy-hint" onclick="buyHalfHint()" style="display:none;">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M9 21h6v-1H9zm3-19a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+      <span class="gbtn-tx">کمک</span>
+      <span class="gbtn-cost"><img src="/cdn/gem.png" onerror="this.replaceWith(document.createTextNode('💎'))">۳</span>
+    </button>
+    <button class="gbtn gbtn-orange" id="btn-guess-unlock" onclick="unlockGuessing()" style="display:none;">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1a5 5 0 0 0-5 5v3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2V6a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V6a3 3 0 0 1 3-3z"/></svg>
+      <span class="gbtn-tx">دوباره</span>
+      <span class="gbtn-cost"><img src="/cdn/gem.png" onerror="this.replaceWith(document.createTextNode('💎'))">۳</span>
+    </button>
+    <button class="gbtn gbtn-report" id="btn-report-draw" onclick="reportDrawing()" title="گزارش نقاشی" style="display:none;">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z"/></svg>
+      <span class="gbtn-tx">گزارش</span>
+    </button>
+    <button class="gbtn gbtn-chat" id="btn-game-chat" onclick="openGameChatDialog()" title="گفتگو با رقیب">
+      <svg class="gbtn-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM7 9h10v2H7zm0 4h7v2H7z"/></svg>
+    </button>
+  </div>
+
+</div>
+
+<!-- ====== INTERMISSION DIALOG (15s between rounds) — friend-req style ====== -->
+<div class="dialog-overlay center" id="intermission-overlay">
+  <div class="dialog-sheet game-result-sheet">
+    <div class="dialog-header">
+      <div class="dialog-header-icon blue">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-paint"/></svg>
+      </div>
+      <div class="dialog-header-title">پایان دور</div>
+      <div class="dialog-header-sub">کلمه: <b id="inter-prev-word">-</b></div>
+    </div>
+    <div class="game-result-list" id="inter-result-list"></div>
+    <div class="game-result-footer">
+      <div class="grf-next">نقاش بعدی: <b id="inter-next-drawer-name">-</b></div>
+      <div class="grf-countdown"><span id="inter-countdown">15</span></div>
+    </div>
+    <!-- legacy holders (kept hidden for JS compatibility) -->
+    <div id="inter-drawer-row" style="display:none;"></div>
+    <div id="inter-guesser-rows" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- ====== END GAME DIALOG (15s auto-close) — friend-req style ====== -->
+<div class="dialog-overlay center" id="win-dialog-overlay">
+  <div class="dialog-sheet game-result-sheet">
+    <div class="dialog-header">
+      <div class="dialog-header-icon gold">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 2h14v2H5z"/></svg>
+      </div>
+      <div class="dialog-header-title">پایان بازی</div>
+      <div class="dialog-header-sub">نتیجه نهایی</div>
+    </div>
+    <div class="game-result-list" id="end-game-list"></div>
+    <button class="end-game-return-btn" onclick="closeWinDialog()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="transform:scaleX(-1);"><path d="M10 17l5-5-5-5v3H3v4h7v3zm9-15H5a2 2 0 0 0-2 2v4h2V4h14v16H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+      برگشت به پلی‌بورد
+      <span class="egr-count">(<span id="end-game-countdown">۱۵</span>)</span>
+    </button>
+  </div>
+</div>
+
+<!-- ====== GAME CHAT DIALOG (stickers + custom text for premium) ====== -->
+<div class="dialog-overlay center" id="game-chat-dialog">
+  <div class="dialog-sheet game-chat-sheet" style="max-width:420px; max-height:82vh; display:flex; flex-direction:column;">
+    <button class="dialog-close-btn" onclick="closeGameChatDialog()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-x"/></svg>
+    </button>
+    <div class="dialog-header" style="margin-bottom:8px;">
+      <div class="dialog-header-icon green">
+        <svg viewBox="0 0 24 24" fill="currentColor"><use href="#i-chat"/></svg>
+      </div>
+      <div class="dialog-header-title">گفتگو با رقیب</div>
+    </div>
+
+    <div class="gc-scroll">
+      <!-- Premium custom text -->
+      <div class="gc-premium-area" id="gc-premium-area" style="display:none;">
+        <div style="font-size:12px; color:var(--accent-yellow); margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2l3 7h7l-5.5 4.5 2 7L12 16l-6.5 4.5 2-7L2 9h7z"/></svg>
+          ویژگی پرمیوم — پیام دلخواه
+        </div>
+        <div class="gc-custom-row">
+          <input id="gc-custom-input" type="text" maxlength="80" placeholder="پیام خود را بنویسید...">
+          <button class="gc-send-btn" onclick="sendGameCustomMsg()">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><use href="#i-send"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 6 stickers matching chatroom S1-S6 (no premium gate for in-game use) -->
+      <div class="gc-section-title">استیکرها</div>
+      <div class="gc-grid">
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S1'); closeGameChatDialog()">
+          <img src="/sticker/S1.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>😀</span>'">
+        </button>
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S2'); closeGameChatDialog()">
+          <img src="/sticker/S2.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>😍</span>'">
+        </button>
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S3'); closeGameChatDialog()">
+          <img src="/sticker/S3.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>🥳</span>'">
+        </button>
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S4'); closeGameChatDialog()">
+          <img src="/sticker/S4.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>🤩</span>'">
+        </button>
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S5'); closeGameChatDialog()">
+          <img src="/sticker/S5.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>😎</span>'">
+        </button>
+        <button class="gc-sticker" onclick="sendGameQuick('sticker','S6'); closeGameChatDialog()">
+          <img src="/sticker/S6.webp" alt="" onerror="this.outerHTML='<span style=\'font-size:32px\'>🤗</span>'">
+        </button>
+      </div>
+
+      <!-- Free preset messages (6) — rendered dynamically -->
+      <div class="gc-section-title">پیام‌های رایگان</div>
+      <div class="gc-presets" id="gc-free-presets"></div>
+
+      <!-- Owned message-pack presets — rendered dynamically -->
+      <div class="gc-section-title" id="gc-pack-title" style="display:none;">پیام‌های پک‌ها</div>
+      <div class="gc-presets" id="gc-pack-presets"></div>
+
+      <!-- CTA to shop when packs are not owned -->
+      <div id="gc-shop-cta" style="display:none; margin-top:10px;">
+        <button class="gc-shop-cta-btn" onclick="closeGameChatDialog(); goto('shop'); setTimeout(()=>{document.querySelector('.shop-tab[data-shop-tab=\'message\']')?.click()},120);">
+          🛒 پک‌های پیام بیشتر در فروشگاه
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- legacy hidden bar -->
+<div class="game-quick-bar" id="game-quick-bar" style="display:none;"></div>
+
+<!-- ====== AVATAR ZOOM (protected: no download / drag / context menu) ====== -->
+<div class="dialog-overlay center" id="avatar-zoom" role="dialog" aria-modal="true" aria-label="تصویر پروفایل" onclick="if(event.target===this) closeAvatarZoom()" oncontextmenu="return false;">
+  <div class="avatar-zoom-protect" id="avatar-zoom-protect" oncontextmenu="return false;">
+    <div class="avatar-zoom-img" id="zoomed-avatar"></div>
+    <div class="avatar-zoom-shield"></div>
+    <div class="avatar-zoom-watermark" id="avatar-zoom-watermark"></div>
+  </div>
+  <div class="bb-avatar-controls"><button type="button" onclick="stepAvatarZoom(-1)" aria-label="کوچک‌نمایی">−</button><button type="button" onclick="stepAvatarZoom(1)" aria-label="بزرگ‌نمایی">+</button><button type="button" onclick="closeAvatarZoom()" aria-label="بستن">×</button></div>
+</div>
+
+<!-- TOAST -->
+<div class="dialog-overlay" id="channel-dialog">
+  <div class="dialog-sheet channel-sheet">
+    <div class="channel-hero">
+      <div class="channel-hero-av"><img src="/cdn/logo-icon.png" alt=""></div>
+      <div class="channel-hero-name">کانال رسمی بلک بورد
+        <img class="ch-verified" src="/cdn/verified.png" alt="✓"
+             onerror="this.outerHTML='&lt;svg class=&quot;ch-verified-svg&quot;&gt;&lt;use href=&quot;#badge-official&quot;&gt;&lt;/use&gt;&lt;/svg&gt;'">
+      </div>
+      <div class="channel-hero-about" id="chd-about">کانال رسمی بازی بلک بورد</div>
+      <div class="channel-hero-stats"><span id="chd-posts">۰</span> پست</div>
+    </div>
+    <div class="section-label">گردانندگان کانال</div>
+    <div class="channel-staff" id="chd-staff">
+      <div class="channel-empty">در حال بارگذاری...</div>
+    </div>
+    <button class="btn-secondary" style="width:100%; margin-top:12px;" onclick="closeChannelDialog()">بستن</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- SVG BADGES -->
+<svg width="0" height="0" style="position:absolute;">
+  <defs>
+    <symbol id="badge-creator" viewBox="0 0 24 24">
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="#ff1744"/>
+      <path d="M9 12l2 2 4-4" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="badge-moderator" viewBox="0 0 24 24">
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="#7c4dff"/>
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="none" stroke="#b39dff" stroke-width="0.8"/>
+      <path d="M8.5 13.5l2.2 2.2 4.8-5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="7.5" r="1.3" fill="#fff"/>
+    </symbol>
+    <symbol id="badge-support" viewBox="0 0 24 24">
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="#00b0ff"/>
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="none" stroke="#7fdbff" stroke-width="0.8"/>
+      <path d="M8 12a4 4 0 0 1 8 0" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+      <rect x="7" y="11.5" width="2" height="3.2" rx="1" fill="#fff"/>
+      <rect x="15" y="11.5" width="2" height="3.2" rx="1" fill="#fff"/>
+      <path d="M16 14.5v.6a2 2 0 0 1-2 2h-1.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="11.6" cy="17.3" r="0.9" fill="#fff"/>
+    </symbol>
+    <!-- آیتم ۳۲: همان سپر، فقط آبی‌اش مشکی شد. لبه‌ی روشن نگه داشته شد تا روی پس‌زمینه‌ی
+         تیره ناپدید نشود؛ خودِ تیک همان سفیدِ قبلی است. -->
+    <symbol id="badge-senior" viewBox="0 0 24 24">
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="#0d0d12"/>
+      <path d="M12 2L4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6z" fill="none" stroke="#8a8a99" stroke-width="0.8"/>
+      <path d="M9 12l2 2 4-4" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="badge-official" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="11" fill="#3b9ef5"/>
+      <path d="M7 12.4l3.1 3.1L17 8.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="badge-verified" viewBox="0 0 24 24">
+      <path d="M12 1l3 3 4-1 1 4 3 3-3 3-1 4-4-1-3 3-3-3-4 1-1-4-3-3 3-3 1-4 4 1z" fill="#00e676"/>
+      <path d="M8 12l3 3 5-6" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <!-- آیتم ۳۰: نشان (تیک) پرمیوم حذف شد. اشتراک پرمیوم فقط با تگ «پرمیوم» در پروفایل دیده می‌شود. -->
+    <!-- ICON LIBRARY -->
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6V11a6 6 0 00-5-5.9V4a1 1 0 10-2 0v1.1A6 6 0 006 11v5l-2 2v1h16v-1l-2-2z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 10-.7.7l.27.28v.79l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-9C.6 8.5 2.5 4 7 4c2 0 3.6 1 5 2.5C13.4 5 15 4 17 4c4.5 0 6.4 4.5 4.5 8-2.5 4.5-9.5 9-9.5 9z"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffd54f" stroke="#bf8a00" stroke-width="1.5"/><text x="12" y="16.5" text-anchor="middle" font-size="11" font-weight="900" fill="#5a2400">$</text></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M14 4l6 6-4 1-3 3 1 6-2 1-4-6-5 1-1-2 5-5-5-3 1-2 6 1 3-3z"/></symbol>
+    <symbol id="i-poll" viewBox="0 0 24 24"><path d="M4 20h16v2H4zM6 10h3v8H6zm5-6h3v14h-3zm5 9h3v5h-3z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 7h12v13a2 2 0 01-2 2H8a2 2 0 01-2-2zm3-3h6l1 2H8z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 000-2l2-1.6a.5.5 0 00.1-.6l-1.9-3.3a.5.5 0 00-.6-.2l-2.4 1a7.5 7.5 0 00-1.7-1L14.6 3a.5.5 0 00-.5-.4h-3.8a.5.5 0 00-.5.4l-.4 2.5a7.5 7.5 0 00-1.7 1l-2.4-1a.5.5 0 00-.6.2L2.7 8.8a.5.5 0 00.1.6L4.8 11a7.5 7.5 0 000 2l-2 1.6a.5.5 0 00-.1.6l1.9 3.3a.5.5 0 00.6.2l2.4-1a7.5 7.5 0 001.7 1l.4 2.5a.5.5 0 00.5.4h3.8a.5.5 0 00.5-.4l.4-2.5a7.5 7.5 0 001.7-1l2.4 1a.5.5 0 00.6-.2l1.9-3.3a.5.5 0 00-.1-.6zM12 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><path d="M11 7H8.6a1.6 1.6 0 1 1 1.6-1.6V7zm2 0V5.4A1.6 1.6 0 1 1 15.4 7H13zm-1-2.1A3.6 3.6 0 0 0 5.7 7H4a1 1 0 0 0-1 1v2.4a1 1 0 0 0 1 1h7V7.9h2v3.5h7a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-1.7A3.6 3.6 0 0 0 12 4.9zM4.6 13.4V20a1 1 0 0 0 1 1H11v-7.6H4.6zm8.4 0V21h5.4a1 1 0 0 0 1-1v-6.6H13z"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M7 4h10l2 5H5l2-5zm-2 7h14v9a1 1 0 01-1 1H6a1 1 0 01-1-1z"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M19 4H5a3 3 0 00-3 3v10a3 3 0 003 3h14a3 3 0 003-3V7a3 3 0 00-3-3zM9 14H7v2H5v-2H3v-2h2v-2h2v2h2zm6 1a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-3a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 00-2 2v18l4-4h14a2 2 0 002-2V4a2 2 0 00-2-2zm-2 9H6V9h12zm0-4H6V5h12z"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 3h10v3h4v3a4 4 0 01-4 4 5 5 0 01-4 3v2h3v2H8v-2h3v-2a5 5 0 01-4-3 4 4 0 01-4-4V6h4V3zm2 2v4a3 3 0 003 3 3 3 0 003-3V5z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-3 0-9 1.5-9 4.5V21h18v-2.5c0-3-6-4.5-9-4.5z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 11a3 3 0 100-6 3 3 0 000 6zm-8 0a3 3 0 100-6 3 3 0 000 6zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-2 1.1-2.7-.6-.2-1.5-.3-3.1-.3zm8 0c-.3 0-.7 0-1 .1.6.7 1 1.6 1 2.9v3h8v-3c0-2.7-5.3-4-8-4z"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4c5 0 8.5 1.6 11 5-1-5-4-10-11-11z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6.2c0 4.6-3.2 8.7-8 10.8-4.8-2.1-8-6.2-8-10.8V5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.4 12.1l2.5 2.5 4.7-5"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V5a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0H5a7 7 0 006 6.9V21h2v-3.1A7 7 0 0019 11z"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.6 5.6l12.8 12.8" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V5a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0H5a7 7 0 006 6.9V21h2v-3.1A7 7 0 0019 11z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5z"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15.4 16.6L10.8 12l4.6-4.6L14 6l-6 6 6 6z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.2V21h3.8L17.8 10 14 6.2zm17.7-10a1 1 0 000-1.4l-2.5-2.5a1 1 0 00-1.4 0l-2 2 3.9 3.9z"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 18l2-9 4 4 3-8 3 8 4-4 2 9z" fill="#ffd54f" stroke="#bf8a00" stroke-width="1"/></symbol>
+    <symbol id="i-paint" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="10" r="1.5"/><circle cx="11" cy="7" r="1.5"/><circle cx="15" cy="9" r="1.5"/><circle cx="16" cy="14" r="1.5"/></symbol>
+  </defs>
+</svg>
+
+<!-- گرادیان‌های آیکن سکه و جم در هدر فروشگاه -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="svg-gold-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a0"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+  <linearGradient id="svg-cyan-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6fbff"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient>
+</defs></svg>
+
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><symbol id="i-vc-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V5a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0H5a7 7 0 006 6.92V21h2v-3.08A7 7 0 0019 11h-2z"/></symbol></svg>
+<button type="button" id="room-voice-float" class="gv-voice-float" aria-label="باز کردن تماس صوتی" onclick="BBRoomVoice.panel()" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vc-mic"/></svg></button>
+<script src="/assets/chat/live-audio.js"></script>
+<script src="/assets/chat/room-voice.js"></script>
+<script src="/assets/chat/upload-parts.js"></script>
+<script src="/assets/chat/media.js"></script>
+<script src="/assets/chat/image-tools.js"></script>
+<script src="/assets/chat/history.js"></script>
+<script src="/assets/chat/lists.js"></script>
+<script src="/assets/chat/interactions.js"></script>
+<script src="/assets/chat/staff-room.js"></script>
+<script src="/assets/chat/friend-stories.js"></script>
+<script src="/assets/game/shop.js"></script>
+<script src="/assets/game/match-offers.js"></script>
+<script src="/assets/game/navigation.js"></script>
+<script src="/assets/game/client-core.js"></script>
+<script src="/assets/game/client-chat.js"></script>
+<script src="/assets/game/client-profile.js"></script>
+<script src="/assets/game/client-store.js"></script>
+<script src="/assets/game/client-games.js"></script>
+<script>
+  // اعمال مستقیم فونت لاله‌زار روی متن برند پس از لود کامل صفحه (دور زدن هر تداخل CSS احتمالی)
+  // فقط روی کلاس‌های دقیق برند — نه brand-fa یا brand-mini که نباید لاله‌زار شوند
+  (function() {
+    function applyBrandFont() {
+      var sels = ['.brand', '.logo-title', '.splash-title', '.podium-name', '.brand-mini-text'];
+      document.querySelectorAll(sels.join(',')).forEach(function(el) {
+        // brand-fa (متن فارسی «بلک بورد») را رد کن
+        if (el.classList.contains('brand-fa')) return;
+        el.style.setProperty('font-family', "'Great Vibes', 'Vazirmatn', cursive", 'important');
+      });
+    }
+    // فورس‌لود فونت وزیرمتن تا مرورگر حتماً دانلودش کند (اعمال اصلی از طریق CSS است)
+    function applyBodyFont() {
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load("16px Vazirmatn").catch(function(){});
+        document.fonts.load("700 16px Vazirmatn").catch(function(){});
+        // Force-load Great Vibes so BlackBoard title renders in correct font
+        document.fonts.load("32px 'Great Vibes'").then(function() {
+          applyBrandFont(); // re-apply after font is ready
+        }).catch(function(){});
+      }
+    }
+    function applyAllFonts() { applyBrandFont(); applyBodyFont(); }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', applyAllFonts);
+    } else {
+      applyAllFonts();
+    }
+    // یک‌بار دیگر پس از لود کامل (برای المان‌هایی که بعداً ساخته می‌شوند مثل تاپ‌بار)
+    window.addEventListener('load', applyAllFonts);
+  })();
+</script>
+
+  <script>
+  /* ====== IMAGE FALLBACK ======
+     Replaces the old inline onerror="this.outerHTML='<div class=\"...\">'"
+     attributes. Those were the root cause of the broken playboard layout:
+     the escaped double quotes terminated the HTML attribute early, so the
+     parser closed .mode-card after .mode-img-area and hoisted the title,
+     description, pills and button out of the card into the grid — which is
+     why the page rendered as a stack of stray rows instead of 2x2 cards.
+     A delegated handler keeps the markup clean and quote-free. */
+  (function () {
+    /* data-fallback-src gives an image one retry with a different file before it
+       degrades to the emoji, so a CDN that is missing the newer artwork keeps
+       showing the older one instead of a glyph. */
+    function retry(img) {
+      var alt = img.getAttribute('data-fallback-src');
+      if (!alt || img.dataset.fbRetried) return false;
+      img.dataset.fbRetried = '1';
+      img.removeAttribute('data-fallback-src');
+      img.src = alt;
+      return true;
+    }
+    function swap(img) {
+      if (img.dataset.fbDone) return;
+      if (retry(img)) return;
+      if (!img.hasAttribute('data-fallback')) return;
+      img.dataset.fbDone = '1';
+      var span = document.createElement('span');
+      span.className = 'img-fallback';
+      span.textContent = img.getAttribute('data-fallback') || '🖼';
+      if (img.parentNode) img.parentNode.replaceChild(span, img);
+    }
+    // capture phase: 'error' does not bubble
+    document.addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'IMG' &&
+          (t.hasAttribute('data-fallback') || t.hasAttribute('data-fallback-src'))) swap(t);
+    }, true);
+    // catch images that already failed before this script ran
+    function sweep() {
+      document.querySelectorAll('img[data-fallback], img[data-fallback-src]').forEach(function (img) {
+        if (img.complete && img.naturalWidth === 0) swap(img);
+      });
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', sweep);
+    } else {
+      sweep();
+    }
+    window.addEventListener('load', sweep);
+  })();
+
+  /* ====== VERSION GUARD + UPDATE DIALOG ======
+     Previous behaviour: on a version bump this block silently wiped
+     localStorage and hard-reloaded. Two bugs made that destructive:
+       1. keysToKeep listed 'authToken' / 'me_cache', but the app actually
+          stores its session under 'bb_bb_token' (setCookie prefixes 'bb_'),
+          so every deploy logged everyone out.
+       2. style.css / client.js were pinned to a hardcoded ?v= number that
+          never changed, so a fresh index.html loaded stale CSS/JS — the
+          "site is broken until you clear site data" symptom.
+     Now: asset URLs carry the real build version (injected by the server),
+     and a version change asks the user with a dialog instead of nuking
+     state behind their back. */
+  (function () {
+    var VER_KEY = 'bb_app_version';
+    // keys that must survive an update — session + user preferences
+    var KEEP = ['bb_bb_token', 'bb_bb_day', 'bb_bb_board', 'bb_app_version'];
+
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+    function purgeCaches() {
+      var jobs = [];
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (names) {
+          return Promise.all(names.map(function (n) { return caches.delete(n); }));
+        }).catch(function () {}));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {}));
+      }
+      return Promise.all(jobs);
+    }
+
+    function purgeLocalState() {
+      try {
+        var saved = {};
+        KEEP.forEach(function (k) {
+          var v = localStorage.getItem(k);
+          if (v !== null) saved[k] = v;
+        });
+        localStorage.clear();
+        Object.keys(saved).forEach(function (k) { localStorage.setItem(k, saved[k]); });
+      } catch (e) {}
+      try { sessionStorage.clear(); } catch (e) {}
+    }
+
+    function applyUpdate(newVer) {
+      var btn = document.getElementById('upd-go');
+      if (btn) { btn.disabled = true; btn.textContent = 'در حال بروزرسانی...'; }
+      purgeLocalState();
+      lsSet(VER_KEY, newVer);
+      purgeCaches().then(function () {
+        // cache-busted reload so the WebView cannot serve an old bundle
+        var u = location.pathname + '?_v=' + encodeURIComponent(newVer);
+        location.replace(u);
+      });
+    }
+    window._bbApplyUpdate = applyUpdate;
+
+    function showUpdateDialog(newVer, notes) {
+      var ov = document.getElementById('update-overlay');
+      if (!ov) { applyUpdate(newVer); return; }
+      var nEl = document.getElementById('upd-ver');
+      var noteEl = document.getElementById('upd-notes');
+      if (nEl) nEl.textContent = newVer;
+      if (noteEl) noteEl.textContent = notes || 'نسخه جدید آماده است.';
+      var go = document.getElementById('upd-go');
+      if (go) go.onclick = function () { applyUpdate(newVer); };
+      ov.style.display = 'flex';
+    }
+
+    function checkVersion() {
+      fetch('/api/version', { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.success || !d.version) return;
+          var seen = lsGet(VER_KEY);
+          if (!seen) { lsSet(VER_KEY, d.version); return; }   // first run: adopt silently
+          if (seen !== d.version) showUpdateDialog(d.version, d.notes);
+        })
+        .catch(function () {});
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', checkVersion);
+    } else {
+      checkVersion();
+    }
+    // catch deploys that happen while the app is open — less often: /api/version was polled
+    // thousands of times a day, and every check hits the server for every open WebView.
+    var lastVersionCheck = Date.now();
+    function checkVersionThrottled(minGap) {
+      var now = Date.now();
+      if (now - lastVersionCheck < minGap) return;
+      lastVersionCheck = now;
+      checkVersion();
+    }
+    setInterval(function () { checkVersionThrottled(0); }, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkVersionThrottled(5 * 60 * 1000);
+    });
+  })();
+
+  /* ====== TOPBAR SYNC (removed) ======
+     A polling loop used to live here that read a 'me_cache' localStorage key
+     and monkey-patched localStorage.setItem. Nothing in the app ever wrote
+     'me_cache', so it never did anything except run every 3 seconds forever
+     and wrap setItem on every page load. The topbar (avatar, level, coins,
+     gems) is now filled by updateUserUI() in client.js, which has the real
+     user object. */
+  </script>
+
+
+<script>
+/* بنر تورنمنت شب یلدا: دکمهٔ «شروع تورنمنت» فقط به شبکهٔ بازی‌های تورنمنت می‌رود
+   و روی اولین کارت فوکوس می‌گذارد؛ هیچ درخواست سروری ندارد. */
+</script>
+</body>
+</html>

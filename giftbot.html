@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ربات خرید گیفت — بلک بورد</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* دستهٔ سی‌ویک — صفحهٔ جداگانهٔ رباتِ فروشگاه. گرادیانِ تیره‌ی تلگرام‌مانند؛ همهٔ رنگ‌ها
+     rgba صریح (بدونِ color-mix و بدونِ rgba(var(),α) چون WebViewِ قدیمی هر دو را رد می‌کند). */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; }
+  body {
+    font-family: Vazirmatn, Tahoma, sans-serif;
+    background:
+      radial-gradient(1200px 800px at 80% -10%, rgba(124,92,255,.28), transparent 60%),
+      radial-gradient(1000px 700px at 10% 110%, rgba(0,184,148,.16), transparent 55%),
+      linear-gradient(160deg, #0b0714 0%, #131022 55%, #0d0a1a 100%);
+    color: #efeaff; min-height: 100vh;
+  }
+  .gb-wrap { max-width: 520px; margin: 0 auto; padding: 0 0 40px; }
+
+  /* ——— سربرگ ——— */
+  .gb-head {
+    position: sticky; top: 0; z-index: 20;
+    display:flex; align-items:center; gap:12px; padding: 16px 16px 12px;
+    background: rgba(11,7,20,.82); backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(255,255,255,.07);
+  }
+  .gb-head .back {
+    width:38px; height:38px; border-radius:12px; border:1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.05); color:#fff; font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; flex:none;
+  }
+  .gb-bot-card { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
+  .gb-bot-ava {
+    width:44px; height:44px; border-radius:14px; flex:none;
+    background: radial-gradient(circle at 30% 30%, #7c5cff, #4b2fbf);
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+    box-shadow: 0 4px 18px rgba(124,92,255,.4);
+  }
+  .gb-bot-meta { min-width:0; }
+  .gb-bot-name { font-size:15px; font-weight:800; display:flex; align-items:center; gap:6px; }
+  .gb-bot-name .tick { color:#4da3ff; font-size:13px; }
+  .gb-bot-sub { font-size:11.5px; color: rgba(239,234,255,.55); margin-top:2px; }
+
+  /* ——— گرید گیفت‌های ساده ——— */
+  .gb-sec-title { padding: 18px 18px 10px; font-size:13px; font-weight:800; color: rgba(239,234,255,.7); }
+  .gb-grid {
+    display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 14px;
+  }
+  .gb-card {
+    position:relative; border-radius:18px; overflow:hidden; cursor:pointer;
+    background: rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.08);
+    aspect-ratio: 1; display:flex; align-items:center; justify-content:center;
+    transition: transform .18s ease, box-shadow .18s ease;
+    box-shadow: 0 4px 16px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .gb-card:active { transform: scale(.94); }
+  .gb-card .art { width: 74%; height: 74%; display:flex; align-items:center; justify-content:center; font-size: 40px; }
+  .gb-card .art img { max-width:100%; max-height:100%; object-fit:contain; }
+  .gb-card .nm {
+    position:absolute; left:0; right:0; bottom:0; padding:6px 8px; font-size:10.5px; font-weight:700;
+    background: linear-gradient(0deg, rgba(8,5,16,.9), transparent); text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .gb-card .pr {
+    position:absolute; top:6px; left:6px; font-size:9.5px; font-weight:800; padding:3px 7px;
+    border-radius:20px; background: rgba(124,92,255,.9); color:#fff;
+  }
+
+  /* ——— نمای مدل‌ها (۳تایی) ——— */
+  .gb-models { display:none; }
+  .gb-models.on { display:block; }
+  .gb-models .mg-title {
+    display:flex; align-items:center; gap:10px; padding:16px 16px 12px;
+  }
+  .gb-models .mg-title .art { width:54px; height:54px; border-radius:14px; background:rgba(255,255,255,.06); display:flex;align-items:center;justify-content:center;font-size:28px; }
+  .gb-models .mg-title .art img{max-width:80%;max-height:80%;}
+  .gb-models .mg-title .tt { font-size:16px; font-weight:800; }
+  .gb-models .mg-title .ss { font-size:11px; color:rgba(239,234,255,.5); margin-top:2px; }
+  .gb-grid3 { display:grid; grid-template-columns: repeat(3,1fr); gap:10px; padding: 0 14px; }
+
+  /* ——— باتوم‌شیت ——— */
+  .gb-sheet-ov {
+    position:fixed; inset:0; z-index:60; background: rgba(5,3,12,.66);
+    backdrop-filter: blur(6px); opacity:0; pointer-events:none; transition: opacity .28s ease;
+  }
+  .gb-sheet-ov.open { opacity:1; pointer-events:auto; }
+  .gb-sheet {
+    position:fixed; left:0; right:0; bottom:0; z-index:61;
+    max-width:520px; margin:0 auto;
+    border-radius: 26px 26px 0 0; overflow:hidden;
+    transform: translateY(105%); transition: transform .34s cubic-bezier(.32,.72,.35,1);
+    box-shadow: 0 -12px 48px rgba(0,0,0,.5);
+  }
+  .gb-sheet-ov.open .gb-sheet { transform: translateY(0); }
+  .gb-sheet-in { position:relative; padding: 26px 20px calc(20px + env(safe-area-inset-bottom)); }
+  .gb-sheet-grab { width:44px; height:4px; border-radius:4px; background:rgba(255,255,255,.2); margin:0 auto 16px; }
+  .gb-hero { width:170px; height:170px; margin:4px auto 14px; display:flex; align-items:center; justify-content:center; position:relative; }
+  .gb-hero .lottie, .gb-hero img { max-width:100%; max-height:100%; object-fit:contain; }
+  .gb-hero .em { font-size:80px; }
+  .gb-name { text-align:center; font-size:19px; font-weight:800; }
+  .gb-model { text-align:center; font-size:12px; color:rgba(239,234,255,.6); margin-top:4px; }
+  .gb-chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:14px 0; }
+  .gb-chip { font-size:11px; font-weight:700; padding:6px 11px; border-radius:14px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); }
+  .gb-chip.gold { background:rgba(255,196,58,.14); border-color:rgba(255,196,58,.3); color:#ffd977; }
+  .gb-buy {
+    width:100%; border:0; border-radius:16px; padding:15px; font-size:16px; font-weight:800;
+    font-family:inherit; cursor:pointer; color:#fff;
+    background: linear-gradient(135deg, #7c5cff, #5a3ee0);
+    box-shadow: 0 8px 26px rgba(124,92,255,.4);
+  }
+  .gb-buy:disabled { opacity:.6; }
+  .gb-buy .p { display:inline-flex; align-items:center; gap:6px; }
+  .gb-close { position:absolute; top:14px; left:16px; width:34px; height:34px; border-radius:50%;
+    background:rgba(255,255,255,.1); border:0; color:#fff; font-size:18px; cursor:pointer; }
+
+  .gb-loading { text-align:center; padding:60px 20px; color:rgba(239,234,255,.5); font-size:13px; }
+  .gb-empty { text-align:center; padding:60px 20px; color:rgba(239,234,255,.5); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="gb-wrap">
+  <div class="gb-head">
+    <button class="back" onclick="history.length>1?history.back():location.href='/Game'" aria-label="بازگشت">→</button>
+    <div class="gb-bot-card">
+      <div class="gb-bot-ava">🤖</div>
+      <div class="gb-bot-meta">
+        <div class="gb-bot-name">ربات خرید گیفت <span class="tick">✔</span></div>
+        <div class="gb-bot-sub">فروشگاهِ رسمی — هر مدل را انتخاب و با بلک کوین بخر</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نمایِ گیفت‌های ساده -->
+  <div id="gb-list">
+    <div class="gb-sec-title">همهٔ گیفت‌ها</div>
+    <div class="gb-grid" id="gb-grid"><div class="gb-loading" style="grid-column:1/-1">در حال بارگذاری…</div></div>
+  </div>
+
+  <!-- نمایِ مدل‌های یک گیفت (۳تایی) -->
+  <div class="gb-models" id="gb-models">
+    <div class="mg-title">
+      <button class="back" onclick="gbBack()" aria-label="بازگشت" style="width:36px;height:36px;font-size:16px">→</button>
+      <div class="art" id="gb-mart">🎁</div>
+      <div>
+        <div class="tt" id="gb-mtitle">گیفت</div>
+        <div class="ss" id="gb-msub">مدل‌های قابل خرید</div>
+      </div>
+    </div>
+    <div class="gb-grid3" id="gb-grid3"></div>
+  </div>
+</div>
+
+<!-- باتوم‌شیتِ خرید -->
+<div class="gb-sheet-ov" id="gb-ov" onclick="gbClose()">
+  <div class="gb-sheet" onclick="event.stopPropagation()">
+    <div class="gb-sheet-in" id="gb-sheet-in">
+      <button class="gb-close" onclick="gbClose()">✕</button>
+      <div class="gb-sheet-grab"></div>
+      <div class="gb-hero"><span class="em">🎁</span></div>
+      <div class="gb-name" id="gb-bname"></div>
+      <div class="gb-model" id="gb-bmodel"></div>
+      <div class="gb-chips" id="gb-bchips"></div>
+      <button class="gb-buy" id="gb-buy" onclick="gbBuy()"><span class="p">خرید</span></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script>
+/* ====== صفحهٔ رباتِ فروشگاه — گرید گیفت‌ها → گرید مدل‌ها (۳تایی) → باتوم‌شیت ====== */
+const $ = id => document.getElementById(id);
+const faNum = n => Number(n||0).toLocaleString('fa-IR');
+let GIFTS = [], CUR_GIFT = null, CUR_ITEM = null;
+
+/* توکن از کوکی (همان که client.js می‌گذارد) تا /api/gifts/:id/buy کار کند */
+function tok() {
+  const m = document.cookie.match(/(?:^|;\s*)bb_token=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function authH() { const t = tok(); return t ? { Authorization: 'Bearer ' + t } : {}; }
+
+/* ——— گیفت‌های ساده ——— */
+async function loadGifts() {
+  try {
+    const r = await fetch('/api/gifts/catalog-lite');
+    const d = await r.json();
+    GIFTS = (d && d.gifts) || [];
+    renderList();
+  } catch (e) { $('gb-grid').innerHTML = '<div class="gb-empty" style="grid-column:1/-1">خطا در بارگذاری</div>'; }
+}
+function renderList() {
+  if (!GIFTS.length) { $('gb-grid').innerHTML = '<div class="gb-empty" style="grid-column:1/-1">گیفتی موجود نیست</div>'; return; }
+  $('gb-grid').innerHTML = GIFTS.map((g, i) => `
+    <div class="gb-card" onclick="openModels(${i})">
+      <div class="art">${g.png ? `<img src="${g.png}" loading="lazy" onerror="this.remove()">` : g.emoji || '🎁'}</div>
+      <div class="nm">${g.title || 'گیفت'}</div>
+      ${g.priceCoins ? `<div class="pr">${faNum(g.priceCoins)}</div>` : ''}
+    </div>`).join('');
+}
+
+/* ——— صفحهٔ مدل‌ها (۳تایی) ——— */
+async function openModels(i) {
+  const g = GIFTS[i]; if (!g) return;
+  CUR_GIFT = g;
+  $('gb-list').style.display = 'none';
+  $('gb-models').classList.add('on');
+  $('gb-mtitle').textContent = g.title || 'گیفت';
+  $('gb-mart').innerHTML = g.png ? `<img src="${g.png}">` : (g.emoji || '🎁');
+  $('gb-grid3').innerHTML = '<div class="gb-loading" style="grid-column:1/-1">در حال بارگذاری مدل‌ها…</div>';
+  try {
+    const r = await fetch('/api/gifts/bot/' + encodeURIComponent(g.id || g.key), { headers: authH() });
+    const d = await r.json();
+    const items = (d && d.items) || [];
+    renderModels(items);
+  } catch (e) { $('gb-grid3').innerHTML = '<div class="gb-empty" style="grid-column:1/-1">خطا</div>'; }
+}
+function renderModels(items) {
+  if (!items.length) { $('gb-grid3').innerHTML = '<div class="gb-empty" style="grid-column:1/-1">مدلی موجود نیست</div>'; return; }
+  $('gb-msub').textContent = items.length + ' مدل · روی هرکدام بزن تا بخری';
+  $('gb-grid3').innerHTML = items.map((it, i) => `
+    <div class="gb-card" onclick="openBuy(${i})" data-i="${i}">
+      <div class="art">${it.png ? `<img src="${it.png}" loading="lazy" onerror="this.remove()">` : '🎁'}</div>
+      <div class="nm">${it.model || ''}<br><small style="color:rgba(239,234,255,.55)">#${faNum(it.serial)}</small></div>
+      ${it.price ? `<div class="pr">${faNum(it.price)}</div>` : ''}
+    </div>`).join('');
+  window._items = items;
+}
+function gbBack() { $('gb-models').classList.remove('on'); $('gb-list').style.display = ''; }
+
+/* ——— باتوم‌شیتِ خرید ——— */
+let _anim = null;
+function openBuy(i) {
+  const it = window._items && window._items[i]; if (!it) return;
+  CUR_ITEM = it;
+  $('gb-bname').textContent = CUR_GIFT.title || 'گیفت';
+  $('gb-bmodel').textContent = (it.model || '') + ' · #' + faNum(it.serial);
+  $('gb-bchips').innerHTML =
+    `<div class="gb-chip gold">★ ${faNum(it.price)} بلک کوین</div>` +
+    (it.collect && it.collect.mdl ? `<div class="gb-chip">${it.collect.mdl.name} · ${it.collect.mdl.rar}٪</div>` : '') +
+    (it.collect && it.collect.bg ? `<div class="gb-chip">${it.collect.bg.name} · ${it.collect.bg.rar}٪</div>` : '');
+  $('gb-buy').innerHTML = `<span class="p">خرید · ${faNum(it.price)} سکه</span>`;
+  $('gb-buy').disabled = false;
+  // هنر: اول png، بعد لاتیِ متحرک اگر anim هست (ماندگار از pako+lottie).
+  const hero = document.querySelector('.gb-hero');
+  hero.innerHTML = it.png ? `<img src="${it.png}">` : '<span class="em">🎁</span>';
+  if (it.anim && window.lottie) {
+    fetch(it.anim).then(r => r.arrayBuffer()).then(buf => {
+      const u8 = new Uint8Array(buf);
+      let data;
+      if (u8[0] === 0x1f && u8[1] === 0x8b) data = JSON.parse(new TextDecoder().decode(window.pako.inflate(u8)));
+      else data = JSON.parse(new TextDecoder().decode(u8));
+      if (_anim) { try { _anim.destroy(); } catch (_) {} }
+      const cont = document.createElement('div'); cont.className = 'lottie'; cont.style.cssText = 'width:100%;height:100%;position:absolute;inset:0';
+      hero.appendChild(cont);
+      _anim = window.lottie.loadAnimation({ container: cont, renderer: 'svg', loop: true, autoplay: true, animationData: data });
+    }).catch(() => {});
+  }
+  $('gb-ov').classList.add('open');
+}
+function gbClose() { $('gb-ov').classList.remove('open'); if (_anim) { try { _anim.destroy(); } catch (_) {} _anim = null; } }
+
+async function gbBuy() {
+  if (!CUR_ITEM) return;
+  if (!tok()) { alert('ابتدا وارد حساب شوید'); location.href = '/Game'; return; }
+  const btn = $('gb-buy'); btn.disabled = true; btn.innerHTML = '<span class="p">در حال خرید…</span>';
+  try {
+    /* دستهٔ سی‌ودوم: خرید از ویترینِ مجازی — به‌جای idِ ردیفِ ربات، giftKey+model را می‌فرستیم تا
+       سرور نسخهٔ تازه‌ای با همان مدل برای خریدار mint کند (بدونِ انتقالِ ردیفِ ربات). */
+    const r = await fetch('/api/giftbot/buy', {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authH()),
+      body: JSON.stringify({ giftKey: CUR_ITEM.giftKey, model: CUR_ITEM.model })
+    });
+    const d = await r.json();
+    if (!d || !d.success) { btn.disabled = false; btn.innerHTML = '<span class="p">خرید · ' + faNum(CUR_ITEM.price) + ' سکه</span>'; alert((d && d.error) || 'خرید ناموفق بود'); return; }
+    btn.innerHTML = '<span class="p">✅ خریداری شد</span>';
+    setTimeout(() => { gbClose(); openModels(GIFTS.indexOf(CUR_GIFT)); }, 900);
+  } catch (e) { btn.disabled = false; btn.innerHTML = '<span class="p">خرید · ' + faNum(CUR_ITEM.price) + ' سکه</span>'; alert('خطای شبکه'); }
+}
+
+loadGifts();
+</script>
+</body>
+</html>
